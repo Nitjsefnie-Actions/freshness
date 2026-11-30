@@ -104,7 +104,7 @@ def uncovered(root, snapshot, tree, gate, exempt):
 
 
 def fetch_heads(root, heads, repository):
-    """Fetch absent head commits: origin for the base repository's, anonymous HTTPS for a fork's."""
+    """Fetch absent heads: from origin, or a fork's anonymous HTTPS URL."""
     remotes = {}
     for head in heads:
         if _run(root, "cat-file", "-e", f"{head.sha}^{{commit}}").returncode:
@@ -120,8 +120,7 @@ def fetch_heads(root, heads, repository):
 
 def verdict(root, gate, default, snapshot, head):
     stamp = f"{default} {snapshot}"
-    # -z and the \x01 marker keep a quoted, spaced or hex-named path one path;
-    # --no-renames lists a rename's old path too, so a gated file moved out still counts.
+    # -z and \x01 keep an odd path one path; --no-renames lists a rename's old path.
     done = _run(root, "log", "-m", "-z", "--no-renames", "--name-only", "--format=%x01%H",
                 snapshot, f"^{head}")
     if done.returncode:
@@ -146,8 +145,7 @@ def verdict(root, gate, default, snapshot, head):
 
 
 def stale_summary(hits, default, snapshot):
-    """Every stale commit's line, or as many as fit SUMMARY_LIMIT and a count of the rest;
-    the stamp stays last, where a later run reads it."""
+    """Stale lines that fit SUMMARY_LIMIT, a count of the rest, the stamp last."""
     lines = [f"{sha[:12]} touches {', '.join(touched)}" for sha, touched in hits.items()]
     tail = f"\nRebase onto {default} so the head contains every gate-defining commit.\n" \
            f"{default} {snapshot}"
