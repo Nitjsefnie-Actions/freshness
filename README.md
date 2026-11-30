@@ -76,7 +76,7 @@ It keeps that check unchanged when it is stamped with a newer default-branch
 commit, or when it is unstamped and red and the verdict is green. It creates a
 check run only when the head has no `gate freshness` check at all. When git
 cannot order that check's stamp against this run's default-branch commit, or a
-read fails, it writes nothing and the job fails, and a write that fails twice
+GitHub API read fails, it writes nothing and the job fails, and a write that fails twice
 fails the job too. When the head moves while the stage works, it writes nothing
 and the job passes. Every other event or branch fails the job and
 publishes nothing. A head is stale when the default branch holds a commit the
