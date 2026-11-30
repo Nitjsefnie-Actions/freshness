@@ -3,6 +3,7 @@ the event head's retry (rules 7 and 9). Each test pins the exact write set."""
 import pytest
 
 import _publish as P
+import _util
 from _publish import EXTERNAL, FAIL, Gh, Seq, World, check, git, run
 
 POST = ('POST', f'repos/{P.REPO}/check-runs')
@@ -193,3 +194,17 @@ def test_a_head_moving_before_the_carrier_patch_is_not_written(tmp, monkeypatch,
                           {P.pull(5): moves})
     assert gh.writes() == [] and result.code == 0
     assert 'head of pull request 5 moved; skipping' in result.out
+
+
+def test_a_shortened_summary_s_stamp_orders_on_the_next_run(tmp, monkeypatch, capsys):
+    world, sha, snapshot = _world(tmp, stale=True)
+    publish_git = _util.load(P.ROOT / 'scripts/ci/publish_git.py', 'publish_git')
+    git(world.checkout, 'commit', '--quiet', '--allow-empty', '-m', 'newer than the snapshot')
+    newer = git(world.checkout, 'rev-parse', 'HEAD')
+    long = {f'{n:040x}': [f'scripts/ci/{"x" * 300}.py'] for n in range(1000)}
+    for stamp, writes in ((newer, []), (world.base, [patch(20)])):
+        summary = publish_git.stale_summary(long, 'main', stamp)
+        assert 'more stale commit(s) not listed' in summary
+        result, gh = _publish(world, monkeypatch, capsys, sha,
+                              [check(20, 'failure', summary=summary)], {patch(20): {}})
+        assert [write[:2] for write in gh.writes()] == writes and result.code == 1
