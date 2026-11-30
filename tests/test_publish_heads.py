@@ -325,3 +325,19 @@ def test_a_shortened_summary_lists_what_fits_and_counts_the_rest():
     assert short.split('\n')[listed] == f'{1000 - listed} more stale commit(s) not listed'
     assert len(short) + len(short.split('\n')[listed - 1]) + 1 > publish_git.SUMMARY_LIMIT
     assert P.load().stamp_of({'output': {'summary': short}}, 'main') == snapshot
+
+
+def test_a_shortened_summary_fills_the_limit_exactly_and_no_further():
+    publish_git = _util.load(P.ROOT / 'scripts/ci/publish_git.py', 'publish_git')
+    snapshot, tail = 'c' * 40, ('\nRebase onto main so the head contains every gate-defining '
+                                'commit.\nmain ' + 'c' * 40)
+
+    def lines(width):
+        return [f'{n:040x}'[:12] + f' touches scripts/ci/{"x" * (width if n == 399 else 100)}.py'
+                for n in range(400)]
+    count = '10 more stale commit(s) not listed'  # longer than each unlisted `... touches x`
+    width = publish_git.SUMMARY_LIMIT - len('\n'.join(lines(0) + [count]) + tail)
+    hits = {f'{n:040x}': [line.split(' touches ')[1]] for n, line in enumerate(lines(width))}
+    hits.update({f'{n:040x}': ['x'] for n in range(400, 410)})
+    assert publish_git.stale_summary(hits, 'main', snapshot) == '\n'.join(
+        lines(width) + [count]) + tail
