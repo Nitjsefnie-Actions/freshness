@@ -42,7 +42,8 @@ def _body(snapshot, stale_title=None, summary=None):
 
 def test_no_check_of_the_name_posts_one_completed_check(tmp, monkeypatch, capsys):
     world, sha, snapshot = _world(tmp)
-    others = [check(1, slug='dependabot'), {**check(2), 'app': None}]
+    others = [check(1, slug='dependabot'), {**check(2), 'app': None},
+              {**check(3), 'name': 'superseded gate freshness'}]
     result, gh = _publish(world, monkeypatch, capsys, sha, others, {POST: {}})
     assert gh.writes() == [(*POST, {**_body(snapshot), 'head_sha': sha})]
     assert result.code == 0
