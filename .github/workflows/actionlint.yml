@@ -217,7 +217,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             status=0
-            zizmor --no-progress action.yml .github/workflows/ || status=$?
+            zizmor --no-progress action.yml publish/action.yml .github/workflows/ || status=$?
             if [ "$status" -ne 1 ] || [ "$attempt" -eq 3 ]; then exit "$status"; fi
             echo "attempt $attempt: zizmor exited 1, an audit error; retrying"
             sleep $(( attempt * 15 ))

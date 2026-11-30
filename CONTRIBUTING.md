@@ -45,7 +45,7 @@ git ls-files "*.py" | xargs pylint --rcfile=.pylintrc
 pyright --outputjson > /tmp/pyright-report.json
 python scripts/ci/type_ratchet.py /tmp/pyright-report.json
 actionlint -color .github/workflows/*.yml
-zizmor --no-progress action.yml .github/workflows/
+zizmor --no-progress action.yml publish/action.yml .github/workflows/
 git diff --check
 ```
 

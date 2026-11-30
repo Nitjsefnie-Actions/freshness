@@ -75,7 +75,7 @@ def test_workflow_audit_includes_composite_metadata(tmp):
         'the audit must read the generated wrapper, not only the workflows')
     assert "python - <<'PYTHON'" in actionlint_run, (
         'the wrapper is generated in the step, never a committed copy')
-    assert 'zizmor --no-progress action.yml .github/workflows/' in _run_of('zizmor')
+    assert 'zizmor --no-progress action.yml publish/action.yml .github/workflows/' in _run_of('zizmor')
 
 
 # The actionlint step derives its lint input from action.yml, never a
