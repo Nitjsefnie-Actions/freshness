@@ -34,20 +34,6 @@
       "tests/test_publish_push.py": [
         31.59
       ],
-      "tests/test_ratchet_push.py": [
-        30.06,
-        46.24,
-        64.94
-      ],
-      "tests/test_readme_pin.py": [
-        0.02
-      ],
-      "tests/test_release_dispatch.py": [
-        1.42
-      ],
-      "tests/test_type_ratchet.py": [
-        0.23
-      ],
       "tests/test_workflows.py": [
         3.04,
         1.99,
@@ -75,7 +61,8 @@
         22.43
       ],
       "tests/test_publish_event.py": [
-        26.88
+        26.88,
+        36.19
       ],
       "tests/test_publish_heads.py": [
         27.17
@@ -85,20 +72,6 @@
       ],
       "tests/test_publish_push.py": [
         26.66
-      ],
-      "tests/test_ratchet_push.py": [
-        47.33,
-        65.29,
-        32.59
-      ],
-      "tests/test_readme_pin.py": [
-        0.05
-      ],
-      "tests/test_release_dispatch.py": [
-        0.9
-      ],
-      "tests/test_type_ratchet.py": [
-        0.38
       ],
       "tests/test_workflows.py": [
         2.09,
@@ -134,19 +107,6 @@
       "tests/test_publish_push.py": [
         6.09
       ],
-      "tests/test_ratchet_push.py": [
-        54.94,
-        37.87
-      ],
-      "tests/test_readme_pin.py": [
-        0.03
-      ],
-      "tests/test_release_dispatch.py": [
-        1.02
-      ],
-      "tests/test_type_ratchet.py": [
-        0.46
-      ],
       "tests/test_workflows.py": [
         2.52,
         1.34,
@@ -177,24 +137,11 @@
         6.97
       ],
       "tests/test_publish_inputs.py": [
-        7.3
+        7.3,
+        11.37
       ],
       "tests/test_publish_push.py": [
         6.83
-      ],
-      "tests/test_ratchet_push.py": [
-        35.41,
-        45.51,
-        58.29
-      ],
-      "tests/test_readme_pin.py": [
-        0.05
-      ],
-      "tests/test_release_dispatch.py": [
-        0.54
-      ],
-      "tests/test_type_ratchet.py": [
-        0.45
       ],
       "tests/test_workflows.py": [
         1.81,
@@ -230,22 +177,8 @@
         76.8
       ],
       "tests/test_publish_push.py": [
-        65.47
-      ],
-      "tests/test_ratchet_push.py": [
-        123.59,
-        91.87,
-        62.93
-      ],
-      "tests/test_readme_pin.py": [
-        0.04
-      ],
-      "tests/test_release_dispatch.py": [
-        2.0,
-        0.98
-      ],
-      "tests/test_type_ratchet.py": [
-        0.79
+        65.47,
+        88.73
       ],
       "tests/test_workflows.py": [
         7.03,
@@ -283,20 +216,6 @@
       ],
       "tests/test_publish_push.py": [
         97.07
-      ],
-      "tests/test_ratchet_push.py": [
-        84.22,
-        121.55
-      ],
-      "tests/test_readme_pin.py": [
-        0.05
-      ],
-      "tests/test_release_dispatch.py": [
-        1.47,
-        2.63
-      ],
-      "tests/test_type_ratchet.py": [
-        0.7
       ],
       "tests/test_workflows.py": [
         5.59,
