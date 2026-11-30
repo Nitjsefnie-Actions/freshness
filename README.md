@@ -23,7 +23,7 @@ substitute a mutable branch or tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/freshness@5edc2a45ff894cf49c5cc8d293bbae0af33507d4 # v1.0.0
+      - uses: Nitjsefnie-Actions/freshness@9051b6a66a9150b7e3ecb712f4cfcb1743c832f6 # v1.1.0
 ```
 
 Put the step in a job that is already a required check: a new job is a new
@@ -82,10 +82,8 @@ and the job passes. Every other event or branch fails the job and
 publishes nothing. A head is stale when the default branch holds a commit the
 head lacks that changes a `gate-paths` path.
 
-Add this workflow as `.github/workflows/gate-freshness.yml`, with the
-consumer's entries in `gate-paths`. Replace `<sha>` with the full commit SHA
-of the first release that carries `publish`, and `<release>` with that
-release's version.
+Add this workflow as `.github/workflows/gate-freshness.yml`. It is pinned to
+a reviewed release; fill in only `gate-paths`, with the consumer's entries.
 
 ```yaml
 name: gate freshness
@@ -117,7 +115,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/freshness/publish@<sha> # v<release>
+      - uses: Nitjsefnie-Actions/freshness/publish@9051b6a66a9150b7e3ecb712f4cfcb1743c832f6 # v1.1.0
         with:
           github-token: ${{ github.token }}
           gate-paths: |
