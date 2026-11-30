@@ -4,12 +4,12 @@
     1327
   ],
   ".github/workflows/actionlint.yml": [
-    4725,
-    7687
+    4676,
+    7897
   ],
   ".github/workflows/codeql.yml": [
-    1820,
-    2733
+    1789,
+    2702
   ],
   ".github/workflows/lint.yml": [
     1464,
@@ -31,16 +31,8 @@
     451,
     2556
   ],
-  ".github/workflows/types.yml": [
-    1247,
-    2907
-  ],
   "scripts/ci/gate_base_freshness.py": [
     7266,
     12772
-  ],
-  "scripts/ci/type_ratchet.py": [
-    1279,
-    4191
   ]
 }
