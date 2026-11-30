@@ -136,6 +136,9 @@ def test_a_rerun_succeeding_on_its_retry_passes(tmp, monkeypatch, capsys):
                        _stale(1, sha, 7, {rerun(7): Seq([FAIL, b''])}))
     assert gh.writes() == [(*rerun(7), None), (*rerun(7), None)] and result.code == 0
     assert result.out[-1].startswith('gate freshness: written 0, reran 1, kept 0;')
+    title = result.out[-2].split(': ', 1)[1]
+    assert result.summary == ('1 of 1 open pull-request head(s) on main hold a gate-defining '
+                              f'commit they lack\n\n- #1 {sha[:12]}: {title}\n')
 
 
 def test_every_read_is_uncached_and_every_list_paginated(tmp, monkeypatch, capsys):
@@ -226,7 +229,8 @@ def test_a_gh_that_cannot_start_is_a_failed_write(tmp, monkeypatch, capsys):
 
 
 @pytest.mark.parametrize('ref', [
-    '', f'other/repo/{P.WORKFLOW}@refs/heads/main', f'{P.REPO}/{P.WORKFLOW}',
+    '', f'other/repo/{P.WORKFLOW}@refs/heads/main', f'{P.WORKFLOW}@refs/heads/main',
+    f'{P.REPO}/{P.WORKFLOW}',
     f'{P.REPO}/scripts/x.yml@refs/heads/main', f'{P.REPO}/.github/workflows/../x.yml@r'])
 def test_a_workflow_ref_naming_no_workflow_is_a_global_failure(tmp, monkeypatch, capsys, ref):
     world = World(tmp)
