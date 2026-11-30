@@ -233,8 +233,7 @@ PINNED = [
     '.github/workflows/claim.yml', '.github/workflows/codeql.yml',
     '.github/workflows/comment-share.yml', '.github/workflows/lint.yml',
     '.github/workflows/pin-guard.yml', '.github/workflows/pr-gate.yml',
-    '.github/workflows/ratchet-push.yml', '.github/workflows/readme-pin.yml',
-    '.github/workflows/release-dispatch.yml',
+    '.github/workflows/readme-pin.yml', '.github/workflows/release-dispatch.yml',
     '.github/workflows/scorecard.yml', '.github/workflows/secrets.yml',
     '.github/workflows/size-baseline.yml', '.github/workflows/test-ratchet-comment.yml',
     '.github/workflows/tests.yml', '.github/workflows/types.yml', '.gitignore', '.gitleaks.toml',
@@ -243,6 +242,5 @@ PINNED = [
     'requirements-lint.txt', 'requirements-pip-audit.txt', 'requirements-test.txt',
     'requirements-zizmor.txt', 'scripts/ci/freshness_reach.py', 'scripts/ci/freshness_workflows.py',
     'scripts/ci/gate_base_freshness.py', 'scripts/ci/publish_freshness.py',
-    'scripts/ci/publish_git.py', 'scripts/ci/publish_github.py',
-    'scripts/ci/type_ratchet.py', 'setup.cfg',
+    'scripts/ci/publish_git.py', 'scripts/ci/publish_github.py', 'setup.cfg',
 ]

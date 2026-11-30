@@ -42,8 +42,6 @@ python -m pytest -n auto tests/
 python -m ruff check --select E9,F63,F7,F82 .
 git ls-files "*.py" | xargs python -m pycodestyle
 git ls-files "*.py" | xargs pylint --rcfile=.pylintrc
-pyright --outputjson > /tmp/pyright-report.json
-python scripts/ci/type_ratchet.py /tmp/pyright-report.json
 actionlint -color .github/workflows/*.yml
 zizmor --no-progress action.yml publish/action.yml .github/workflows/
 git diff --check
@@ -59,6 +57,10 @@ supported Python versions. The separate workflow audit pins actionlint
 lives in `requirements-zizmor.txt`, hash-verified at install time and updated
 by Dependabot; its installation steps checksum-verify actionlint.
 Zizmor can run offline locally; disclose that limitation when reporting results.
+
+The type check is the type-ratchet action's script: run it as the [Local use
+section of its README](https://github.com/Nitjsefnie-Actions/type-ratchet#local-use)
+shows, with the script fetched at the commit `.github/workflows/types.yml` pins.
 
 The Python lint and type gates run the tools pinned in
 `requirements-lint.txt`, and the suites run on `requirements-test.txt`; both

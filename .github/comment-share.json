@@ -42,9 +42,5 @@
   "scripts/ci/type_ratchet.py": [
     1279,
     4191
-  ],
-  "tests/_bash.py": [
-    184,
-    1198
   ]
 }

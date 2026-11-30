@@ -46,14 +46,12 @@ publish/*
 !.github/workflows/audit.yml
 !.github/workflows/secrets.yml
 !.github/workflows/pin-guard.yml
-!.github/workflows/ratchet-push.yml
 !.github/workflows/size-baseline.yml
 !.github/workflows/readme-pin.yml
 !scripts/
 scripts/*
 !scripts/ci/
 scripts/ci/*
-!scripts/ci/type_ratchet.py
 !scripts/ci/gate_base_freshness.py
 !scripts/ci/freshness_reach.py
 !scripts/ci/freshness_workflows.py
@@ -68,12 +66,9 @@ tests/*
 !tests/test_publish_heads.py
 !tests/test_publish_event.py
 !tests/test_publish_push.py
-!tests/_bash.py
 !tests/conftest.py
 !tests/test_conftest.py
 !tests/test_workflows.py
-!tests/test_type_ratchet.py
 !tests/test_gate_base_freshness.py
 !tests/test_freshness_required_checks.py
 !tests/test_freshness_reach.py
-!tests/test_ratchet_push.py
