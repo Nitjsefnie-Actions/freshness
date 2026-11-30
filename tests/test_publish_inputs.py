@@ -270,8 +270,6 @@ def test_the_readme_install_block_is_the_adoption_workflow():
             step['uses'] = step['uses'].split('@')[0]
         return workflow
     assert unpinned(blocks[0]) == unpinned(ADOPTION)
-    pin = _util.load(P.ROOT / 'tests/gate_readme_pin.py', 'gate_readme_pin')
-    assert pin.parse(readme)[1] is None
 
 
 def test_a_failed_pull_list_read_names_its_endpoint(tmp, monkeypatch, capsys):

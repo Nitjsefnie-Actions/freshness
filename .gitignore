@@ -48,6 +48,7 @@ publish/*
 !.github/workflows/pin-guard.yml
 !.github/workflows/ratchet-push.yml
 !.github/workflows/size-baseline.yml
+!.github/workflows/readme-pin.yml
 !scripts/
 scripts/*
 !scripts/ci/
@@ -68,8 +69,6 @@ tests/*
 !tests/test_publish_heads.py
 !tests/test_publish_event.py
 !tests/test_publish_push.py
-!tests/gate_readme_pin.py
-!tests/test_readme_pin.py
 !tests/_bash.py
 !tests/conftest.py
 !tests/test_conftest.py
