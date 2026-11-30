@@ -1,0 +1,271 @@
+"""publish: event routing, head objects, verdicts and revalidation (rules 2, 3, 4, 5, 6).
+
+Every git behaviour runs against real repositories behind a bare origin; a
+fork is a second bare repository the checkout reaches through
+`url.<path>.insteadOf https://github.com/`, so the URL the stage builds is
+the URL git is handed.
+"""
+import subprocess
+
+import pytest
+
+import _publish as P
+from _publish import FAIL, Gh, Seq, World, git, run
+
+POST = ('POST', f'repos/{P.REPO}/check-runs')
+
+
+def _event(sha, answers=None, number=5, repo=P.REPO, ref='feat'):
+    """Event-mode answers for a head nobody has published on yet."""
+    return Gh({P.pull(number): P.head_of(sha), P.checks(sha): [{'check_runs': []}], POST: {},
+               **(answers or {})}), P.pr_event(number, sha, ref, repo)
+
+
+def _posted(world, monkeypatch, capsys, sha, **kwargs):
+    gh, payload = _event(sha, **kwargs)
+    result = run(world, monkeypatch, capsys, gh, event='pull_request_target', payload=payload)
+    assert [(method, endpoint) for method, endpoint, _ in gh.writes()] == [POST], result
+    return result, gh.writes()[0][2]
+
+
+def _missing(repo, sha):
+    return subprocess.run(['git', '-C', str(repo), 'cat-file', '-e', f'{sha}^{{commit}}'],
+                          capture_output=True, check=False).returncode != 0
+
+
+def _snapshot(world):
+    return git(world.author, 'rev-parse', 'origin/main')
+
+
+def test_a_push_to_the_default_branch_reads_every_open_head(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    world.clone_checkout()
+    gh = Gh({P.pulls(): [[]]})
+    result = run(world, monkeypatch, capsys, gh)
+    assert result.code == 0 and [call.endpoint for call in gh.calls] == [P.pulls()[1]]
+
+
+@pytest.mark.parametrize('event, payload, ref', [
+    ('push', P.push_event('refs/heads/feature'), 'refs/heads/feature'),
+    ('push', P.push_event('refs/heads/main2'), 'refs/heads/main2'),
+    ('push', P.push_event('main'), 'main'),
+    ('pull_request_target', P.pr_event(5, 'a' * 40, 'feat', base='release'), 'release'),
+    ('pull_request', P.pr_event(5, 'a' * 40, 'feat'), 'refs/pull/1/merge'),
+])
+def test_any_other_branch_or_event_fails_without_a_call(tmp, monkeypatch, capsys,
+                                                        event, payload, ref):
+    world = World(tmp)
+    world.clone_checkout()
+    result = run(world, monkeypatch, capsys, Gh({}), event=event, payload=payload)
+    assert result.code == 1 and result.summary is None
+    assert result.err == [f'gate freshness runs only for the default branch main; '
+                          f'this run is {event} on {ref}']
+
+
+GOOD = 'a' * 40
+
+
+@pytest.mark.parametrize('field, value, message', [
+    ('sha', 'a' * 39, f"head sha {'a' * 39!r} is not 40 lowercase hex"),
+    ('sha', 'a' * 41, f"head sha {'a' * 41!r} is not 40 lowercase hex"),
+    ('sha', 'A' * 40, f"head sha {'A' * 40!r} is not 40 lowercase hex"),
+    ('number', 0, 'pull request number 0 is not a positive integer'),
+    ('number', -1, 'pull request number -1 is not a positive integer'),
+    ('number', '5', "pull request number '5' is not a positive integer"),
+    ('number', True, 'pull request number True is not a positive integer'),
+    ('repo', 'owner/', "head repository 'owner/' is not owner/name"),
+    ('repo', 'owner/name/extra', "head repository 'owner/name/extra' is not owner/name"),
+    ('repo', 'name', "head repository 'name' is not owner/name"),
+    ('repo', 'owner/..', "head repository 'owner/..' is not owner/name"),
+    ('ref', '', "head ref '' is not a branch name"),
+])
+def test_a_malformed_event_head_is_a_global_failure(tmp, monkeypatch, capsys,
+                                                    field, value, message):
+    world = World(tmp)
+    world.clone_checkout()
+    payload = P.pr_event(5, GOOD, 'feat')
+    pull = payload['pull_request']
+    target = pull if field == 'number' else pull['head']
+    target[field] = {'full_name': value} if field == 'repo' else value
+    result = run(world, monkeypatch, capsys, Gh({}), event='pull_request_target',
+                 payload=payload)
+    assert result.code == 1 and result.err == [f'gate freshness: {message}']
+
+
+@pytest.mark.parametrize('payload, cause', [
+    ('{"missing": true}', 'FileNotFoundError'), ('{', 'JSONDecodeError'), ('[]', 'TypeError'),
+    ('{"ref": "refs/heads/main"}', "KeyError('repository')"),
+])
+def test_an_unreadable_event_file_is_a_global_failure(tmp, monkeypatch, capsys, payload, cause):
+    world = World(tmp)
+    world.clone_checkout()
+    missing = {'GITHUB_EVENT_PATH': str(world.tmp / 'none.json')} if 'missing' in payload else {}
+    result = run(world, monkeypatch, capsys, Gh({}), payload=payload, environ=missing)
+    assert result.code == 1 and len(result.err) == 1
+    assert result.err[0].startswith(f'gate freshness: cannot read the event file: {cause}')
+
+
+@pytest.mark.parametrize('default', ['', 7, None])
+def test_an_event_without_a_default_branch_name_fails(tmp, monkeypatch, capsys, default):
+    world = World(tmp)
+    world.clone_checkout()
+    payload = {'ref': 'refs/heads/main', 'repository': {'default_branch': default}}
+    result = run(world, monkeypatch, capsys, Gh({}), payload=payload)
+    assert result.code == 1
+    assert result.err == [f'gate freshness: the event names no default branch: {default!r}']
+
+
+def test_a_malformed_listed_head_is_dropped_and_its_sibling_runs(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    sha = world.commit('feat', 'feat', {'src.py': '1\n'})
+    world.clone_checkout()
+    gh = Gh({P.pulls(): [[P.pull_obj(3, 'A' * 40, 'bad'), {'number': 6},
+                          P.pull_obj(4, sha, 'feat')]],
+             P.pull(4): P.head_of(sha)})
+    result = run(world, monkeypatch, capsys, gh)
+    assert result.code == 0 and gh.writes() == []
+    assert f"dropping open pull request 3: head sha {'A' * 40!r} is not 40 lowercase hex" \
+        in result.out
+    assert "dropping open pull request 6: the pull request lacks KeyError('head')" in result.out
+    assert result.out[-1].endswith('; evaluated 1/3 heads; 3 gate-paths entries')
+
+
+def test_an_unreadable_snapshot_fetch_publishes_nothing(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    world.clone_checkout()
+    git(world.checkout, 'remote', 'set-url', 'origin', str(world.tmp / 'missing.git'))
+    result = run(world, monkeypatch, capsys, Gh({}))
+    assert result.code == 1 and result.err[0].startswith('gate freshness: cannot fetch origin/main')
+
+
+def test_an_unreadable_or_malformed_pull_list_publishes_nothing(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    world.clone_checkout()
+    for answer, cause in ((FAIL, 'HTTP 502: Bad Gateway'),
+                          ([{'number': 1}], 'is not a list of objects')):
+        gh = Gh({P.pulls(): answer})
+        result = run(world, monkeypatch, capsys, gh)
+        assert result.code == 1 and len(gh.calls) == 1 and result.summary is None
+        assert result.err[0].startswith('gate freshness: ') and result.err[0].endswith(cause)
+
+
+def test_a_same_repository_head_is_fetched_from_origin(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    sha = world.commit('feat', 'feat', {'src.py': '1\n'})
+    world.clone_checkout()
+    assert _missing(world.checkout, sha)
+    result, body = _posted(world, monkeypatch, capsys, sha)
+    assert result.code == 0 and body['conclusion'] == 'success'
+    assert not _missing(world.checkout, sha)
+
+
+def test_a_fork_head_is_fetched_from_its_github_url(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    world.fork()
+    sha = world.commit('topic', 'fork work', {'src.py': '1\n'}, remote='fork')
+    world.clone_checkout()
+    assert _missing(world.origin, sha)
+    result, body = _posted(world, monkeypatch, capsys, sha, repo=P.FORK, ref='topic')
+    assert result.code == 0 and body['output']['title'] == f'Fresh against main {world.base[:12]}'
+    assert not _missing(world.checkout, sha)
+
+
+def test_a_failed_head_fetch_compares_unreadable(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    world.clone_checkout()
+    result, body = _posted(world, monkeypatch, capsys, GOOD, repo=P.FORK)
+    assert result.code == 1
+    assert 'fetching https://github.com/someone/fork heads failed; they will compare ' \
+           'unreadable' in result.out
+    assert body['conclusion'] == 'failure'
+    assert body['output']['title'] == 'gate freshness could not be computed'
+    lines = body['output']['summary'].split('\n')
+    assert lines[0].startswith(f'`git log {world.base[:12]} ^{GOOD[:12]}` failed: ')
+    assert lines[1:] == ['A compare that cannot be read is not evidence of freshness.',
+                         f'main {world.base}']
+
+
+def test_a_fresh_head_names_the_snapshot(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    world.commit('main', 'main moves a non-gate file', {'README.md': 'moved\n'})
+    sha = world.commit('feat', 'feat', {'src.py': '1\n'}, start=world.base)
+    world.clone_checkout()
+    _, body = _posted(world, monkeypatch, capsys, sha)
+    snapshot = _snapshot(world)
+    output = body['output']
+    assert body['conclusion'] == 'success'
+    assert output['title'] == f'Fresh against main {snapshot[:12]}'
+    assert output['summary'] == ('No commit on main that this head lacks touches a gate path.\n'
+                                 f'main {snapshot}')
+
+
+def test_a_stale_head_lists_every_stale_commit_and_its_gate_paths(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    sha = world.commit('feat', 'feat', {'src.py': '1\n'})
+    first = world.commit('main', 'ci', {'scripts/ci/a.py': '1\n'})
+    world.commit('main', 'docs', {'README.md': 'docs\n', 'scripts/cix.py': '1\n'})
+    last = world.commit('main', 'gates', {'setup.cfg': '[y]\n', '.github/workflows/x.yml': ''})
+    gone = world.commit('main', 'drop', {}, deletes=['scripts/ci/gate.py'])
+    world.clone_checkout()
+    result, body = _posted(world, monkeypatch, capsys, sha)
+    snapshot = _snapshot(world)
+    assert result.code == 1 and body['conclusion'] == 'failure'
+    assert body['output']['title'] == (f'Stale against main {snapshot[:12]}: {gone[:12]} '
+                                       'touches scripts/ci/gate.py')
+    assert body['output']['summary'].split('\n') == [
+        f'{gone[:12]} touches scripts/ci/gate.py',
+        f'{last[:12]} touches .github/workflows/x.yml, setup.cfg',
+        f'{first[:12]} touches scripts/ci/a.py',
+        'Rebase onto main so the head contains every gate-defining commit.',
+        f'main {snapshot}']
+
+
+def test_a_merge_commit_the_head_lacks_counts_by_its_diff_against_each_parent(
+        tmp, monkeypatch, capsys):
+    world = World(tmp)
+    world.commit('side', 'side gate', {'scripts/ci/m.py': '1\n'})
+    sha = world.commit('feat', 'feat on side', {'src.py': '1\n'}, start='side')
+    world.commit('main', 'main moves', {'README.md': '2\n'})
+    git(world.author, 'merge', '--quiet', '--no-ff', '-m', 'merge side', 'side')
+    git(world.author, 'push', '--quiet', 'origin', 'main')
+    merge = git(world.author, 'rev-parse', 'HEAD')
+    world.clone_checkout()
+    _, body = _posted(world, monkeypatch, capsys, sha)
+    assert body['output']['title'] == (f'Stale against main {merge[:12]}: {merge[:12]} '
+                                       'touches scripts/ci/m.py')
+    assert body['output']['summary'].split('\n')[0] == f'{merge[:12]} touches scripts/ci/m.py'
+
+
+def test_a_head_moved_before_its_verdict_is_skipped(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    sha = world.commit('feat', 'feat', {'src.py': '1\n'})
+    world.clone_checkout()
+    gh, payload = _event(sha, {P.pull(5): P.head_of(GOOD)})
+    result = run(world, monkeypatch, capsys, gh, event='pull_request_target', payload=payload)
+    assert result.code == 0 and gh.writes() == []
+    assert 'head of pull request 5 moved; skipping' in result.out
+    assert result.out[-1].endswith('evaluated 0/1 heads; 3 gate-paths entries')
+
+
+def test_a_head_moved_after_its_verdict_is_skipped(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    sha = world.commit('feat', 'feat', {'src.py': '1\n'})
+    world.clone_checkout()
+    gh, payload = _event(sha, {P.pull(5): Seq([P.head_of(sha), P.head_of(GOOD)])})
+    result = run(world, monkeypatch, capsys, gh, event='pull_request_target', payload=payload)
+    assert result.code == 0 and gh.writes() == []
+    assert 'head of pull request 5 moved; skipping' in result.out
+    assert result.out[-1].endswith('evaluated 1/1 heads; 3 gate-paths entries')
+
+
+def test_an_unreadable_revalidation_is_the_event_heads_error(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    sha = world.commit('feat', 'feat', {'src.py': '1\n'})
+    world.clone_checkout()
+    for answer, cause in ((FAIL, 'cannot read pulls/5: HTTP 502: Bad Gateway'),
+                          ({'head': {}}, "pulls/5 has no head sha: KeyError('sha')")):
+        gh, payload = _event(sha, {P.pull(5): answer})
+        result = run(world, monkeypatch, capsys, gh, event='pull_request_target',
+                     payload=payload)
+        assert result.code == 1 and gh.writes() == []
+        assert f'pull request 5: {cause}' in result.out

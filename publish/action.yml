@@ -1,0 +1,40 @@
+name: Gate freshness publish
+description: Publish a gate freshness check run on open pull-request heads when the default branch moves.
+author: Nitjsefnie
+inputs:
+  github-token:
+    description: Token that reads pull requests, check runs, runs and contents, writes check runs, and re-runs runs.
+    default: ${{ github.token }}
+  gate-paths:
+    description: Newline-separated gate set, each entry `<dir>/**` or an exact repository path.
+    required: true
+  external-id:
+    description: The external_id stamped on the check runs this stage owns.
+    default: Nitjsefnie-Actions/freshness/publish
+  call-budget:
+    description: Positive integer ceiling on the estimated API calls; over it the run publishes nothing.
+    default: "1200"
+  dry-run:
+    description: When true, compute and print every verdict and write, re-run and summarise nothing.
+    default: "false"
+  check-coverage:
+    description: When true, fail on a workflow path token that neither gate-paths nor coverage-exempt covers.
+    default: "false"
+  coverage-exempt:
+    description: Newline-separated exact tokens the coverage check skips; text after `#` is a comment.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Publish gate freshness
+      shell: bash
+      env:
+        FRESHNESS_ACTION_PATH: ${{ github.action_path }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        FRESHNESS_GATE_PATHS: ${{ inputs.gate-paths }}
+        FRESHNESS_EXTERNAL_ID: ${{ inputs.external-id }}
+        FRESHNESS_CALL_BUDGET: ${{ inputs.call-budget }}
+        FRESHNESS_DRY_RUN: ${{ inputs.dry-run }}
+        FRESHNESS_CHECK_COVERAGE: ${{ inputs.check-coverage }}
+        FRESHNESS_COVERAGE_EXEMPT: ${{ inputs.coverage-exempt }}
+      run: python3 -I "$FRESHNESS_ACTION_PATH/../scripts/ci/publish_freshness.py" --root "$GITHUB_WORKSPACE"
