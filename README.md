@@ -8,7 +8,9 @@ A ruleset that does not require branches to be up to date lets a pull request
 merge on a green head whose checks ran against a default branch that has since
 moved. A commit that lands there touching a file a required check reads is then
 never applied to the pull request before it merges, and the merge publishes a
-tree no green run ever saw. This action is the one check that compares the two.
+tree no green run ever saw. This action compares the two in the pull request's
+own run, and its `publish` sub-action compares every open head again whenever
+the default branch moves.
 
 ## Usage
 
@@ -54,6 +56,92 @@ them), and a `python3` on `PATH`. Its Python uses only the standard library.
 | Input | Meaning |
 | --- | --- |
 | `github-token` | Optional token that reads the default branch's rules; defaults to the job's `github.token`. |
+
+## Publishing on every open head
+
+The root action checks a head only in that pull request's own run, so a head
+is never re-checked when the default branch moves. The `publish` sub-action
+does that. It takes its gate set from its `gate-paths` input, not from the
+required checks. On a `push` to the default branch it compares every open
+head of the default branch. A fresh head is kept, and so is a head whose
+newest `gate freshness` check is already red. Any other head has the newest
+completed `pull_request_target` run of the calling workflow re-run. That
+happens only when the head's copy of the workflow file is byte-identical to
+the default branch's. On `pull_request_target` it writes the verdict as a
+completed `gate freshness` check run on the event's head, and the job fails
+unless the verdict is green. Every other event or branch fails the job and
+publishes nothing. A head is stale when the default branch holds a commit the
+head lacks that changes a `gate-paths` path.
+
+Add this workflow as `.github/workflows/gate-freshness.yml`, with the
+consumer's entries in `gate-paths`. Replace `<sha>` with the full commit SHA
+of the first release that carries `publish`, and `<release>` with that
+release's version.
+
+```yaml
+name: gate freshness
+on:  # zizmor: ignore[dangerous-triggers] the publish stage checks out the default branch only and runs nothing from the pull request
+  push:
+    branches: [main, master]
+  pull_request_target:
+    branches: [main, master]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+permissions:
+  actions: write
+  checks: write
+  contents: read
+  pull-requests: read
+concurrency:
+  group: gate-freshness-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+jobs:
+  publish-freshness:
+    name: gate freshness
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: write
+      checks: write
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Nitjsefnie-Actions/freshness/publish@<sha> # v<release>
+        with:
+          github-token: ${{ github.token }}
+          gate-paths: |
+            <the consumer's entries, one per line>
+```
+
+| Input | Meaning |
+| --- | --- |
+| `github-token` | Token that reads pull requests, check runs, runs and contents, writes check runs and re-runs runs; defaults to `github.token`. |
+| `gate-paths` | Required. One entry per line, each `<dir>/**` (every path under `<dir>/`) or an exact path. Any other `*`, `?` or `[` fails the step. An exact path must name a file on the default branch. |
+| `external-id` | The `external_id` of the check runs the stage owns; defaults to `Nitjsefnie-Actions/freshness/publish`. |
+| `call-budget` | Positive integer, default `1200`. The run fails, publishing nothing, when `1 + 9 × open heads` exceeds it. |
+| `dry-run` | `true` computes and prints every verdict and writes, re-runs and summarises nothing; defaults to `false`. |
+| `check-coverage` | `true` fails the step on every workflow token that names a tracked file or directory that neither `gate-paths` nor `coverage-exempt` covers; defaults to `false`. |
+| `coverage-exempt` | Exact tokens the coverage check skips, one per line; text after `#` is a comment. |
+
+### The `pull_request_target` trust boundary
+
+`pull_request_target` runs the default branch's workflow with a token that can
+write, so the stage takes nothing from the pull request that could run.
+The checkout is the default branch at the event, with `persist-credentials:
+false`. Nothing from a pull-request tree is checked out, imported, sourced
+or executed. A head reaches the stage only as git objects that `git log`
+lists, fetched anonymously, and as the bytes of the one workflow file it
+compares. The gate set comes from the default branch's `with:` block, and its
+exact entries are checked against the default branch, so a head cannot shrink
+its own set. Event values reach the scripts only through the event file and
+`env:`, and they are validated before they enter a URL or a git argument.
+`checks: write` is used only to write `gate freshness` check runs on
+`pull_request_target`. `actions: write` is granted only because a push to the
+default branch publishes by re-running each stale head's own
+`pull_request_target` run, which needs it. That run then writes the check
+under the same boundary.
 
 ## Development and community
 

@@ -6,6 +6,9 @@
 !CODE_OF_CONDUCT.md
 !SECURITY.md
 !action.yml
+!publish/
+publish/*
+!publish/action.yml
 !requirements-test.txt
 !requirements-zizmor.txt
 !requirements-pip-audit.txt
@@ -54,9 +57,17 @@ scripts/ci/*
 !scripts/ci/freshness_reach.py
 !scripts/ci/freshness_workflows.py
 !scripts/ci/release_dispatch.py
+!scripts/ci/publish_freshness.py
+!scripts/ci/publish_git.py
+!scripts/ci/publish_github.py
 !tests/
 tests/*
 !tests/_util.py
+!tests/_publish.py
+!tests/test_publish_inputs.py
+!tests/test_publish_heads.py
+!tests/test_publish_event.py
+!tests/test_publish_push.py
 !tests/gate_readme_pin.py
 !tests/test_readme_pin.py
 !tests/_bash.py
