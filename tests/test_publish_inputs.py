@@ -200,8 +200,8 @@ def test_coverage_skips_exempt_tokens_and_comment_lines(tmp, monkeypatch, capsys
 
 
 def test_a_directory_token_is_covered_by_a_dir_entry_at_or_above_it(tmp, monkeypatch, capsys):
-    for gate in ('tools/a/**', 'tools/**'):
-        result, _ = _coverage(tmp / gate.replace('/', '_'), monkeypatch, capsys,
+    for index, gate in enumerate(('tools/a/**', 'tools/**')):
+        result, _ = _coverage(tmp / f'gate{index}', monkeypatch, capsys,
                               '      - run: lint tools/a\n', gate_paths=f'{P.GATE}{gate}')
         assert result.code == 0
 
