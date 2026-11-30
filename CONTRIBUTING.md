@@ -1,8 +1,9 @@
 # Contributing to freshness
 
-This repository ships a GitHub composite action, not a wheel or application.
-The check runs in a consumer's required job, so tests must exercise real git
-repositories and place fakes only at GitHub's external API boundary.
+This repository ships two GitHub composite actions, the root `action.yml` and
+the `publish/` sub-action, not a wheel or application. The checks run in a
+consumer's jobs, so tests must exercise real git repositories and place fakes
+only at GitHub's external API boundary.
 
 ## Local setup
 
@@ -81,8 +82,11 @@ or script can name a file by before changing what it follows.
 
 ## Security boundaries
 
-The action executes only code under its immutable `github.action_path`, reads
-the default branch's rules with the job's token and writes nothing. Never add
+Both actions execute only code under their immutable `github.action_path`.
+The root action reads the default branch's rules with the job's token and
+writes nothing. `publish` writes only `gate freshness` check runs and re-runs
+a head's own `pull_request_target` run; README.md's trust-boundary section
+says why each permission is granted. Never add
 a step that runs a script from the consumer's checkout, interpolates untrusted
 text into shell source, or reads the check's policy from a moving branch.
 
