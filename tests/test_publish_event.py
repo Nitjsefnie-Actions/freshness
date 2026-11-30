@@ -197,7 +197,7 @@ def test_a_head_moving_before_the_carrier_patch_is_not_written(tmp, monkeypatch,
 
 
 def test_a_shortened_summary_s_stamp_orders_on_the_next_run(tmp, monkeypatch, capsys):
-    world, sha, snapshot = _world(tmp, stale=True)
+    world, sha, _ = _world(tmp, stale=True)
     publish_git = _util.load(P.ROOT / 'scripts/ci/publish_git.py', 'publish_git')
     git(world.checkout, 'commit', '--quiet', '--allow-empty', '-m', 'newer than the snapshot')
     newer = git(world.checkout, 'rev-parse', 'HEAD')
