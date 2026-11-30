@@ -220,20 +220,26 @@ def test_a_stale_head_lists_every_stale_commit_and_its_gate_paths(tmp, monkeypat
         f'main {snapshot}']
 
 
+@pytest.mark.parametrize('evil', [False, True])
 def test_a_merge_commit_the_head_lacks_counts_by_its_diff_against_each_parent(
-        tmp, monkeypatch, capsys):
+        tmp, monkeypatch, capsys, evil):
     world = World(tmp)
     world.commit('side', 'side gate', {'scripts/ci/m.py': '1\n'})
     sha = world.commit('feat', 'feat on side', {'src.py': '1\n'}, start='side')
     world.commit('main', 'main moves', {'README.md': '2\n'})
     git(world.author, 'merge', '--quiet', '--no-ff', '-m', 'merge side', 'side')
+    if evil:  # the merge's m.py differs from both parents, so -m lists it twice
+        (world.author / 'scripts/ci/m.py').write_text('2\n', encoding='utf-8')
+        git(world.author, 'commit', '--quiet', '--amend', '--no-edit', '--', 'scripts/ci/m.py')
     git(world.author, 'push', '--quiet', 'origin', 'main')
     merge = git(world.author, 'rev-parse', 'HEAD')
     world.clone_checkout()
     _, body = _posted(world, monkeypatch, capsys, sha)
     assert body['output']['title'] == (f'Stale against main {merge[:12]}: {merge[:12]} '
                                        'touches scripts/ci/m.py')
-    assert body['output']['summary'].split('\n')[0] == f'{merge[:12]} touches scripts/ci/m.py'
+    assert body['output']['summary'].split('\n') == [
+        f'{merge[:12]} touches scripts/ci/m.py',
+        'Rebase onto main so the head contains every gate-defining commit.', f'main {merge}']
 
 
 def test_a_head_moved_before_its_verdict_is_skipped(tmp, monkeypatch, capsys):
