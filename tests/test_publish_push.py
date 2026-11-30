@@ -95,6 +95,14 @@ def test_a_head_with_no_matching_event_run_is_skipped(tmp, monkeypatch, capsys):
             in result.out
 
 
+def test_an_unreadable_head_is_rerun_rather_than_kept(tmp, monkeypatch, capsys):
+    world, _ = _world(tmp)
+    absent = 'a' * 40
+    result, gh = _push(world, monkeypatch, capsys, [absent], _stale(1, absent, 9))
+    assert gh.writes() == [(*rerun(9), None)] and result.code == 0
+    assert result.out[-2] == f'#1 {absent[:12]} failure reran: gate freshness could not be computed'
+
+
 def test_a_head_moving_at_the_run_listing_is_not_rerun(tmp, monkeypatch, capsys):
     world, (sha,) = _world(tmp)
     moves = Seq([P.head_of(sha), P.head_of(sha), P.head_of(OTHER)])
