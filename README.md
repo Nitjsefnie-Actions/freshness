@@ -78,10 +78,11 @@ verdict to the head's newest completed `gate freshness` check run that carries
 its `external-id`, and renames any older such checks `superseded gate
 freshness`. It keeps that check unchanged when it is stamped with a newer
 default-branch commit, or when it is unstamped and red and the verdict is
-green. It creates a check run only when the head has no `gate freshness` check
-at all. When git cannot order that check's stamp against this run's
-default-branch commit, or a GitHub API read fails, it writes nothing and the
-job fails, and a write that fails twice fails the job too. When the head moves
+green. On `pull_request_target` it creates a check run only when the head has
+no `gate freshness` check at all. When git cannot order that check's stamp
+against this run's default-branch commit, or a GitHub API read fails, it
+writes nothing: the event run fails, and a push run skips that head. A write
+that fails twice fails the job in either event. When the head moves
 while the stage works, it writes nothing and the job passes. Every other event
 or branch fails the job and publishes nothing. A head is stale when the
 default branch holds a commit the head lacks that changes a `gate-paths` path.
@@ -128,7 +129,7 @@ jobs:
 
 | Input | Meaning |
 | --- | --- |
-| `github-token` | Token that reads pull requests, check runs, runs and contents, writes check runs and re-runs runs; defaults to `github.token`. |
+| `github-token` | Token that reads pull requests, check runs and runs, writes check runs and re-runs runs; defaults to `github.token`. |
 | `gate-paths` | Required. One entry per line, each `<dir>/**` (every path under `<dir>/`) or an exact path. Any other `*`, `?` or `[` fails the step. An exact path must name a file on the default branch. |
 | `external-id` | The `external_id` of the check runs the stage owns; defaults to `Nitjsefnie-Actions/freshness/publish`. |
 | `call-budget` | Positive integer, default `1200`. The run fails, publishing nothing, when `1 + 9 × open heads` exceeds it. |
