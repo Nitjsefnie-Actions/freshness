@@ -67,12 +67,18 @@ head of the default branch. A fresh head is kept, and so is a head whose
 newest `gate freshness` check is already red. Any other head has the newest
 completed `pull_request_target` run of the calling workflow re-run. That
 happens only when the head's copy of the workflow file is byte-identical to
-the default branch's. On `pull_request_target` the job fails unless the
-event's head is green, so the job's own `gate freshness` check carries the
-verdict. The stage also updates the head's newest completed `gate freshness`
-check run that carries its `external-id`, unless that check is stamped with a
-newer default-branch commit. It creates one only when the head has no
-`gate freshness` check at all. Every other event or branch fails the job and
+the default branch's. On `pull_request_target` the stage computes the
+event's head's verdict, and the job fails unless that verdict is green, so the
+job's own `gate freshness` check carries it. The stage writes the verdict to
+the head's newest completed `gate freshness` check run that carries its
+`external-id`, and renames any older such checks `superseded gate freshness`.
+It keeps that check unchanged when it is stamped with a newer default-branch
+commit, or when it is unstamped and red and the verdict is green. It creates a
+check run only when the head has no `gate freshness` check at all. When git
+cannot order that check's stamp against this run's default-branch commit, or a
+read fails, it writes nothing and the job fails, and a write that fails twice
+fails the job too. When the head moves while the stage works, it writes nothing
+and the job passes. Every other event or branch fails the job and
 publishes nothing. A head is stale when the default branch holds a commit the
 head lacks that changes a `gate-paths` path.
 
