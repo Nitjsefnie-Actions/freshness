@@ -41,7 +41,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@<sha> # v<release>
         with:
           persist-credentials: false
       - uses: Nitjsefnie-Actions/freshness/publish@<sha> # v<release>
