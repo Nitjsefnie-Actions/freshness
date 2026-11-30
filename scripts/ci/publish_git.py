@@ -19,9 +19,11 @@ else:
     from gate_base_freshness import GateError, git
 
 __all__ = ("GateError", "GatePaths", "Verdict", "parse_gate_paths", "uncovered",
-           "fetch_snapshot", "fetch_heads", "verdict", "ordering", "blob")
+           "fetch_snapshot", "fetch_heads", "verdict", "stale_summary", "ordering", "blob")
 
 WORKFLOW_DIR = ".github/workflows"
+# GitHub's output.summary limit, in characters (docs.github.com/en/rest/checks/runs).
+SUMMARY_LIMIT = 65535
 # claudit's references_from_workflows token: one leading dot, never the dot inside `3.13`.
 TOKEN = re.compile(r"(?<![\w.-])\.?[A-Za-z0-9_][A-Za-z0-9_./-]*")
 
@@ -139,11 +141,26 @@ def verdict(root, gate, default, snapshot, head):
                        f"No commit on {default} that this head lacks touches a gate path.\n"
                        f"{stamp}", False)
     first, paths = next(iter(hits.items()))
-    lines = [f"{sha[:12]} touches {', '.join(touched)}" for sha, touched in hits.items()]
     return Verdict("failure", f"Stale against {default} {snapshot[:12]}: {first[:12]} touches "
-                   f"{paths[0]}", "\n".join(lines + [
-                       f"Rebase onto {default} so the head contains every gate-defining "
-                       "commit.", stamp]), True)
+                   f"{paths[0]}", stale_summary(hits, default, snapshot), True)
+
+
+def stale_summary(hits, default, snapshot):
+    """Every stale commit's line, or as many as fit SUMMARY_LIMIT and a count of the rest;
+    the stamp stays last, where a later run reads it."""
+    lines = [f"{sha[:12]} touches {', '.join(touched)}" for sha, touched in hits.items()]
+    tail = f"\nRebase onto {default} so the head contains every gate-defining commit.\n" \
+           f"{default} {snapshot}"
+    if len("\n".join(lines)) + len(tail) <= SUMMARY_LIMIT:
+        return "\n".join(lines) + tail
+    kept, used = [], 0
+    for line in lines:
+        rest = f"{len(lines) - len(kept) - 1} more stale commit(s) not listed"
+        if used + len(line) + 1 + len(rest) + len(tail) > SUMMARY_LIMIT:
+            break
+        kept.append(line)
+        used += len(line) + 1
+    return "\n".join(kept + [f"{len(lines) - len(kept)} more stale commit(s) not listed"]) + tail
 
 
 def ordering(root, stamp, snapshot):

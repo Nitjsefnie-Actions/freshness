@@ -10,6 +10,7 @@ import subprocess
 import pytest
 
 import _publish as P
+import _util
 from _publish import FAIL, Gh, Seq, World, git, run
 
 POST = ('POST', f'repos/{P.REPO}/check-runs')
@@ -289,3 +290,38 @@ def test_an_unreadable_revalidation_is_the_event_heads_error(tmp, monkeypatch, c
                      payload=payload)
         assert result.code == 1 and gh.writes() == []
         assert f'pull request 5: {cause}' in result.out
+
+
+def _summary_of(lines, snapshot='c' * 40):
+    """Synthetic stale commits, each touching one path, built to the sizes the limit needs."""
+    hits = {f'{n:040x}': [f'scripts/ci/{"x" * width}.py'] for n, width in enumerate(lines)}
+    return hits, snapshot
+
+
+def test_a_summary_at_the_limit_is_written_whole():
+    publish_git = _util.load(P.ROOT / 'scripts/ci/publish_git.py', 'publish_git')
+    hits, snapshot = _summary_of([100] * 400)
+    hits[f'{400:040x}'] = ['scripts/ci/.py']
+    width = publish_git.SUMMARY_LIMIT - len(publish_git.stale_summary(hits, 'main', snapshot))
+    hits[f'{400:040x}'] = [f'scripts/ci/{"y" * width}.py']
+    whole = publish_git.stale_summary(hits, 'main', snapshot)
+    assert len(whole) == publish_git.SUMMARY_LIMIT and whole.count(' touches ') == 401
+    assert whole.endswith(f'every gate-defining commit.\nmain {snapshot}')
+    hits[f'{400:040x}'] = [f'scripts/ci/{"y" * (width + 1)}.py']
+    short = publish_git.stale_summary(hits, 'main', snapshot)
+    lines = short.split('\n')
+    assert len(short) <= publish_git.SUMMARY_LIMIT and short.count(' touches ') == 400
+    assert lines[-3:] == ['1 more stale commit(s) not listed',
+                          'Rebase onto main so the head contains every gate-defining commit.',
+                          f'main {snapshot}']
+
+
+def test_a_shortened_summary_lists_what_fits_and_counts_the_rest():
+    publish_git = _util.load(P.ROOT / 'scripts/ci/publish_git.py', 'publish_git')
+    hits, snapshot = _summary_of([300] * 1000)
+    short = publish_git.stale_summary(hits, 'main', snapshot)
+    listed = short.count(' touches ')
+    assert 0 < listed < 1000 and len(short) <= publish_git.SUMMARY_LIMIT
+    assert short.split('\n')[listed] == f'{1000 - listed} more stale commit(s) not listed'
+    assert len(short) + len(short.split('\n')[listed - 1]) + 1 > publish_git.SUMMARY_LIMIT
+    assert P.load().stamp_of({'output': {'summary': short}}, 'main') == snapshot
