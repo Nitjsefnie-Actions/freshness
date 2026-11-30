@@ -23,17 +23,21 @@
         23.85
       ],
       "tests/test_publish_event.py": [
-        35.81
+        35.81,
+        24.74
       ],
       "tests/test_publish_heads.py": [
-        36.61
+        36.61,
+        17.14
       ],
       "tests/test_publish_inputs.py": [
         31.25,
-        22.42
+        22.42,
+        16.14
       ],
       "tests/test_publish_push.py": [
-        31.59
+        31.59,
+        19.43
       ],
       "tests/test_workflows.py": [
         3.04,
@@ -180,7 +184,8 @@
         103.31
       ],
       "tests/test_publish_inputs.py": [
-        76.8
+        76.8,
+        100.59
       ],
       "tests/test_publish_push.py": [
         65.47,
@@ -209,7 +214,8 @@
       ],
       "tests/test_gate_base_freshness.py": [
         38.95,
-        28.68
+        28.68,
+        48.99
       ],
       "tests/test_publish_event.py": [
         98.0
