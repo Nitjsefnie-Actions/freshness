@@ -20,25 +20,6 @@ def _workflow(name):
     return yaml.load(path.read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
 
 
-def _shipped_action_pin(action):
-    """Return the one revision every shipped workflow pins ``action`` at.
-
-    The workflows are the source of truth for which release is in use, so a
-    dependency upgrade edits YAML only; these tests check that the pins agree
-    and are immutable, not which commit they name.
-    """
-    pins = set()
-    for path in sorted((ROOT / '.github/workflows').glob('*.yml')):
-        for job in _workflow(path.name)['jobs'].values():
-            for step in job.get('steps', []):
-                if step.get('uses', '').startswith(action + '@'):
-                    pins.add(step['uses'].split('@', 1)[1])
-    assert len(pins) == 1, (
-        f'{action} must be pinned at exactly one revision across the '
-        f'workflows, not {sorted(pins)}')
-    return pins.pop()
-
-
 def _named_run(steps, name):
     runs = [step['run'] for step in steps if step.get('name') == name]
     assert len(runs) == 1, f'expected exactly one step named {name!r}'
