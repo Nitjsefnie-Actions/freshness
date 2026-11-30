@@ -62,25 +62,29 @@ them), and a `python3` on `PATH`. Its Python uses only the standard library.
 The root action checks a head only in that pull request's own run, so a head
 is never re-checked when the default branch moves. The `publish` sub-action
 does that. It takes its gate set from its `gate-paths` input, not from the
-required checks. On a `push` to the default branch it compares every open
-head of the default branch. A fresh head is kept, and so is a head whose
-newest `gate freshness` check is already red. Any other head has the newest
-completed `pull_request_target` run of the calling workflow re-run. That
-happens only when the head's copy of the workflow file is byte-identical to
-the default branch's. On `pull_request_target` the stage computes the
+required checks. On a `push` to the default branch it compares every open head
+of the default branch. A fresh head is kept, and so is a head whose newest
+`gate freshness` check is already red. Any other head has the newest completed
+`pull_request_target` run of the calling workflow re-run. A head with no such
+run, or whose run is past GitHub's 30-day re-run limit, gets the push run's
+verdict written instead, as below, with a check run created when it has none
+carrying `external-id`. On `pull_request_target` the stage computes the
 event's head's verdict, and the job fails unless that verdict is green, so the
-job's own `gate freshness` check carries it. The stage writes the verdict to
-the head's newest completed `gate freshness` check run that carries its
-`external-id`, and renames any older such checks `superseded gate freshness`.
-It keeps that check unchanged when it is stamped with a newer default-branch
-commit, or when it is unstamped and red and the verdict is green. It creates a
-check run only when the head has no `gate freshness` check at all. When git
-cannot order that check's stamp against this run's default-branch commit, or a
-GitHub API read fails, it writes nothing and the job fails, and a write that fails twice
-fails the job too. When the head moves while the stage works, it writes nothing
-and the job passes. Every other event or branch fails the job and
-publishes nothing. A head is stale when the default branch holds a commit the
-head lacks that changes a `gate-paths` path.
+job's own `gate freshness` check carries it. A re-run applies the workflow as
+the original event's default-branch commit defined it, so when that commit's
+copy of the calling workflow differs from the default branch's now, the
+verdict is red, titled as a gate-definition change. The stage writes the
+verdict to the head's newest completed `gate freshness` check run that carries
+its `external-id`, and renames any older such checks `superseded gate
+freshness`. It keeps that check unchanged when it is stamped with a newer
+default-branch commit, or when it is unstamped and red and the verdict is
+green. It creates a check run only when the head has no `gate freshness` check
+at all. When git cannot order that check's stamp against this run's
+default-branch commit, or a GitHub API read fails, it writes nothing and the
+job fails, and a write that fails twice fails the job too. When the head moves
+while the stage works, it writes nothing and the job passes. Every other event
+or branch fails the job and publishes nothing. A head is stale when the
+default branch holds a commit the head lacks that changes a `gate-paths` path.
 
 Add this workflow as `.github/workflows/gate-freshness.yml`. It is pinned to
 a reviewed release; fill in only `gate-paths`, with the consumer's entries.
@@ -135,20 +139,21 @@ jobs:
 ### The `pull_request_target` trust boundary
 
 `pull_request_target` runs the default branch's workflow with a token that can
-write, so the stage takes nothing from the pull request that could run.
-The checkout is the default branch at the event, with `persist-credentials:
-false`. Nothing from a pull-request tree is checked out, imported, sourced
-or executed. A head reaches the stage only as git objects that `git log`
-lists, fetched anonymously, and as the bytes of the one workflow file it
-compares. The gate set comes from the default branch's `with:` block, and its
-exact entries are checked against the default branch, so a head cannot shrink
-its own set. Event values reach the scripts only through the event file and
-`env:`, and they are validated before they enter a URL or a git argument.
-`checks: write` is used only to write `gate freshness` check runs on
-`pull_request_target`. `actions: write` is granted only because a push to the
-default branch publishes by re-running each stale head's own
-`pull_request_target` run, which needs it. That run then writes the check
-under the same boundary.
+write, so the stage takes nothing from the pull request that could run. The
+checkout is the default branch at the event, with `persist-credentials:
+false`. Nothing from a pull-request tree is checked out, imported, sourced or
+executed. A head reaches the stage only as git objects that `git log` lists,
+fetched anonymously; the two workflow copies it compares both come from
+default-branch commits. The gate set comes from the default branch's `with:`
+block, and its exact entries are checked against the default branch, so a head
+cannot shrink its own set. Event values reach the scripts only through the
+event file and `env:`, and they are validated before they enter a URL or a git
+argument. `checks: write` is used only to write `gate freshness` check runs:
+on `pull_request_target`, and on a push to the default branch only for a head
+that has no run to re-run or whose run is past the 30-day limit. `actions:
+write` is granted only because a push to the default branch publishes by
+re-running each stale head's own `pull_request_target` run, which needs it.
+That run then writes the check under the same boundary.
 
 ## Development and community
 
