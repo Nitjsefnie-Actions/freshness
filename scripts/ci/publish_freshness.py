@@ -11,9 +11,10 @@ landed. It writes that verdict to the head's newest completed check run
 carrying external-id, unless that check is stamped newer or is an unstamped
 red against a green verdict, and creates one only on a head with no
 `gate freshness` check. It writes nothing and fails when the stamp cannot be
-ordered, and writes nothing and exits 0 when the head moved. Every other event
-fails, publishing nothing. Inputs arrive as FRESHNESS_* variables from
-publish/action.yml and event values from GITHUB_EVENT_PATH alone.
+ordered or a GitHub API read fails, and writes nothing and exits 0 when the
+head moved. Every other event fails, publishing nothing. Inputs arrive as
+FRESHNESS_* variables from publish/action.yml and event values from
+GITHUB_EVENT_PATH alone.
 
     scripts/ci/publish_freshness.py [--root DIR]
 """
