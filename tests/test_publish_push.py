@@ -183,6 +183,22 @@ def test_the_report_counts_and_summarises_every_head(tmp, monkeypatch, capsys):
         '1 head(s) were not evaluated; the log says why.\n')
 
 
+def test_the_summary_counts_and_lists_stale_heads_and_names_unreadable_ones(
+        tmp, monkeypatch, capsys):
+    world, (sha,) = _world(tmp)
+    absent = 'a' * 40  # a fork head no fetch reaches, so only it compares unreadable
+    listed = [P.pull_obj(1, sha, 'b1'), P.pull_obj(2, absent, 'b2', P.FORK)]
+    gh = Gh({P.pulls(): [listed], **_stale(1, sha, 9), P.pull(2): P.head_of(absent),
+             P.checks(absent): [{'check_runs': [check(3, 'failure')]}]})
+    result = run(world, monkeypatch, capsys, gh)
+    stale = result.out[-3].split(': ', 1)[1]
+    assert stale.startswith('Stale against main ')
+    assert result.summary == (
+        '1 of 2 open pull-request head(s) on main hold a gate-defining commit they lack\n\n'
+        f'- #1 {sha[:12]}: {stale}\n'
+        f'- #2 {absent[:12]}: could not be compared; the log names why\n')
+
+
 def test_a_run_of_fresh_heads_says_so(tmp, monkeypatch, capsys):
     world = World(tmp)
     world.clone_checkout()
@@ -197,6 +213,9 @@ def test_dry_run_writes_reruns_and_summarises_nothing(tmp, monkeypatch, capsys):
     result, gh = _push(world, monkeypatch, capsys, [sha], _stale(1, sha, 9), dry_run='true')
     assert gh.writes() == [] and result.summary is None and result.code == 0
     assert 'dry run: would POST actions/runs/9/rerun' in result.out
+    assert result.out[-2].split(':')[0] == f'#1 {sha[:12]} failure would-rerun'
+    assert result.out[-1] == ('gate freshness: written 0, reran 0, kept 0; evaluated 1/1 heads; '
+                              '3 gate-paths entries')
 
 
 def test_the_gh_transport_hands_gh_its_arguments_and_body(tmp, monkeypatch):

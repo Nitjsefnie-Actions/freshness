@@ -140,6 +140,8 @@ class Stage(NamedTuple):
                 return Outcome(head, "moved", None)
             found = verdict(self.root, self.gate, self.default, self.snapshot, head.sha)
             kind = self.push(head, found) if self.workflow else self.event(head, found)
+            if self.api.dry_run:
+                kind = {"written": "would-write", "reran": "would-rerun"}.get(kind, kind)
         except (ApiError, GateError) as error:
             print(f"pull request {head.number}: {error}")
             kind = "skipped" if self.workflow else "error"
@@ -205,15 +207,18 @@ def report(outcomes, listed, gate, default, summary_path):
     kinds = [outcome.kind for outcome in outcomes]
     red = [(outcome.head, outcome.verdict) for outcome in outcomes
            if outcome.verdict is not None and outcome.verdict.conclusion != "success"]
+    stale = [(head, found) for head, found in red if found.stale]
     evaluated = sum(outcome.verdict is not None for outcome in outcomes)
     print(f"gate freshness: written {kinds.count('written')}, reran {kinds.count('reran')}, "
           f"kept {kinds.count('kept')}; evaluated {evaluated}/{listed} heads; "
           f"{gate.entries} gate-paths entries")
     if not summary_path:
         return
-    lines = [f"{sum(found.stale for _, found in red)} of {listed} open pull-request head(s) "
-             f"on {default} hold a gate-defining commit they lack", ""]
-    lines += [f"- #{head.number} {head.sha[:12]}: {found.title}" for head, found in red]
+    lines = [f"{len(stale)} of {listed} open pull-request head(s) on {default} hold a "
+             "gate-defining commit they lack", ""]
+    lines += [f"- #{head.number} {head.sha[:12]}: {found.title}" for head, found in stale]
+    lines += [f"- #{head.number} {head.sha[:12]}: could not be compared; the log names why"
+              for head, found in red if not found.stale]
     if evaluated < listed:
         lines.append(f"{listed - evaluated} head(s) were not evaluated; the log says why.")
     elif not red:
