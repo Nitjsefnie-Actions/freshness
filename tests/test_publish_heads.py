@@ -257,26 +257,16 @@ def test_a_merge_commit_the_head_lacks_counts_by_its_diff_against_each_parent(
         'Rebase onto main so the head contains every gate-defining commit.', f'main {merge}']
 
 
-def test_a_head_moved_before_its_verdict_is_skipped(tmp, monkeypatch, capsys):
+@pytest.mark.parametrize('reads, evaluated', [(1, 0), (2, 1)])  # before, after the verdict
+def test_a_moved_head_is_skipped(tmp, monkeypatch, capsys, reads, evaluated):
     world = World(tmp)
     sha = world.commit('feat', 'feat', {'src.py': '1\n'})
     world.clone_checkout()
-    gh, payload = _event(sha, {P.pull(5): P.head_of(GOOD)})
+    gh, payload = _event(sha, {P.pull(5): Seq([P.head_of(sha)] * (reads - 1) + [P.head_of(GOOD)])})
     result = run(world, monkeypatch, capsys, gh, event='pull_request_target', payload=payload)
     assert result.code == 0 and gh.writes() == []
     assert 'head of pull request 5 moved; skipping' in result.out
-    assert result.out[-1].endswith('evaluated 0/1 heads; 3 gate-paths entries')
-
-
-def test_a_head_moved_after_its_verdict_is_skipped(tmp, monkeypatch, capsys):
-    world = World(tmp)
-    sha = world.commit('feat', 'feat', {'src.py': '1\n'})
-    world.clone_checkout()
-    gh, payload = _event(sha, {P.pull(5): Seq([P.head_of(sha), P.head_of(GOOD)])})
-    result = run(world, monkeypatch, capsys, gh, event='pull_request_target', payload=payload)
-    assert result.code == 0 and gh.writes() == []
-    assert 'head of pull request 5 moved; skipping' in result.out
-    assert result.out[-1].endswith('evaluated 1/1 heads; 3 gate-paths entries')
+    assert result.out[-1].endswith(f'evaluated {evaluated}/1 heads; 3 gate-paths entries')
 
 
 def test_an_unreadable_revalidation_is_the_event_heads_error(tmp, monkeypatch, capsys):

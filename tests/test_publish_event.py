@@ -208,3 +208,21 @@ def test_a_shortened_summary_s_stamp_orders_on_the_next_run(tmp, monkeypatch, ca
         result, gh = _publish(world, monkeypatch, capsys, sha,
                               [check(20, 'failure', summary=summary)], {patch(20): {}})
         assert [write[:2] for write in gh.writes()] == writes and result.code == 1
+
+
+@pytest.mark.parametrize('redefined', [False, True])
+def test_a_run_under_an_older_definition_writes_red(tmp, monkeypatch, capsys, redefined):
+    """main gates setup.cfg after the run's commit; the run's older gate-paths read fresh."""
+    world = World(tmp)
+    sha = world.commit('feat', 'feat', {'src.py': '1\n'})
+    world.clone_checkout()
+    redefinition = {P.WORKFLOW: P.WORKFLOW_TEXT + '# setup.cfg\n'} if redefined else {}
+    snapshot = world.commit('main', 'move setup.cfg', {'setup.cfg': '[moved]\n', **redefinition})
+    gh = Gh({P.pull(5): P.head_of(sha), P.checks(sha): [{'check_runs': []}], POST: {}})
+    result = run(world, monkeypatch, capsys, gh, event='pull_request_target',
+                 payload=P.pr_event(5, sha, 'feat'), gate_paths='scripts/ci/**\n')
+    (_, _, body), = gh.writes()
+    title = f'Gate definition changed: {P.WORKFLOW} differs from' if redefined else 'Fresh against'
+    assert (body['conclusion'], body['output']['title'], result.code) == (
+        ('failure', 'success')[not redefined], f'{title} main {snapshot[:12]}', int(redefined))
+    assert body['output']['summary'].endswith(f'\nmain {snapshot}')

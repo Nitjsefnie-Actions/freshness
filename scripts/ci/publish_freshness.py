@@ -5,13 +5,17 @@ A head is stale when the default branch holds a commit the head lacks that
 changes a path the gate-paths input names. A push to the default branch
 compares every open head: a fresh head or one already red is kept, and any
 other gets its newest completed pull_request_target run of the calling
-workflow re-run, which publishes. A pull_request_target event on the default
-branch fails the step unless its own head's verdict is green and every write
-landed. It writes that verdict to the head's newest completed check run
-carrying external-id, unless that check is stamped newer or is an unstamped
-red against a green verdict, and creates one only on a head with no
-`gate freshness` check. It writes nothing and fails when the stamp cannot be
-ordered or a GitHub API read fails, and writes nothing and exits 0 when the
+workflow re-run, which publishes; a head with no such run, or whose run is
+past GitHub's 30-day re-run limit, gets the push run's verdict written as an
+event run writes it. A pull_request_target event on the default branch fails
+the step unless its own head's verdict is green and every write landed, and
+is red when the run's commit holds another copy of the calling workflow than
+the snapshot (a re-run applying an outdated definition). It writes that verdict
+to the head's newest completed check run carrying external-id, unless that
+check is stamped newer or is an unstamped red against a green verdict, and
+creates one only on a head with no `gate freshness` check, or on a push for a
+head that cannot be re-run. It writes nothing and fails when the stamp cannot
+be ordered or a GitHub API read fails, and writes nothing and exits 0 when the
 head moved. Every other event fails, publishing nothing. Inputs arrive as
 FRESHNESS_* variables from publish/action.yml and event values from
 GITHUB_EVENT_PATH alone.
@@ -22,6 +26,7 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
@@ -40,9 +45,11 @@ else:
                                 repository_name, run_gh)
 
 EXTERNAL_ID = "Nitjsefnie-Actions/freshness/publish"
-# The PR list, then per head three revalidations, the check listing, the file
-# read, the runs listing, the re-run POST and its retry, and one event-mode write.
+# The PR list, then per head three revalidations, the check listing, the runs
+# listing, the re-run POST or the carrier write and its retry, and two in reserve.
 CALLS_PER_HEAD = 9
+# GitHub re-runs a run only within 30 days (docs: "Re-running workflows and jobs").
+RERUN_LIMIT = timedelta(days=30)
 
 
 class NotDefault(Exception):
@@ -130,7 +137,9 @@ class Stage(NamedTuple):
     snapshot: str
     external_id: str
     details_url: str
-    workflow: str | None
+    workflow: str
+    all_heads: bool
+    redefined: bool
 
     def moved(self, head):
         if self.api.head_sha(head.number) == head.sha:
@@ -144,16 +153,26 @@ class Stage(NamedTuple):
             if self.moved(head):
                 return Outcome(head, "moved", None)
             found = verdict(self.root, self.gate, self.default, self.snapshot, head.sha)
-            kind = self.push(head, found) if self.workflow else self.event(head, found)
+            if self.redefined:
+                found = Verdict("failure", f"Gate definition changed: {self.workflow} differs "
+                                f"from {self.default} {self.snapshot[:12]}",
+                                f"This run applies {self.workflow} as an older {self.default} "
+                                "commit defined it, so its verdict is not evidence of freshness."
+                                "\nPush to the pull request or reopen it to run the current "
+                                f"definition.\n{self.default} {self.snapshot}", found.stale)
+            kind = self.push(head, found) if self.all_heads else self.event(head, found)
             if self.api.dry_run:
                 kind = {"written": "would-write", "reran": "would-rerun"}.get(kind, kind)
         except (ApiError, GateError) as error:
             print(f"pull request {head.number}: {error}")
-            kind = "skipped" if self.workflow else "error"
+            kind = "skipped" if self.all_heads else "error"
         return Outcome(head, kind, found)
 
     def event(self, head, found):
-        checks = self.api.checks(head.sha)
+        return self.carry(head, found, self.api.checks(head.sha), defer=True)
+
+    def carry(self, head, found, checks, defer):
+        """Rule 7's write; defer leaves a head with a job check of the name to that job."""
         owned = sorted((check for check in checks if check["status"] == "completed"
                         and check.get("external_id") == self.external_id),
                        key=lambda check: check["id"])
@@ -163,7 +182,7 @@ class Stage(NamedTuple):
         if not owned:
             if self.moved(head):
                 return "moved"
-            if checks:
+            if defer and checks:
                 return "needs-run"
             written = self.api.write("POST", "check-runs", {**body, "head_sha": head.sha})
             return "written" if written else "write-failed"
@@ -182,7 +201,6 @@ class Stage(NamedTuple):
         return "written" if written else "write-failed" if patch else "kept"
 
     def push(self, head, found):
-        workflow = str(self.workflow)
         if self.moved(head):
             return "moved"
         if found.conclusion == "success":
@@ -190,18 +208,19 @@ class Stage(NamedTuple):
         checks = self.api.checks(head.sha)
         if checks and max(checks, key=lambda check: check["id"]).get("conclusion") == "failure":
             return "kept"
-        if self.api.content(workflow, head.sha) != blob(self.root, self.snapshot, workflow):
-            print(f"head carries an edited gate definition: {workflow}")
-            return "skipped"
-        runs = self.api.event_runs(head, workflow)
-        if not runs:
-            print(f"no completed pull_request_target run of {workflow} for this head")
-            return "skipped"
-        if self.moved(head):
-            return "moved"
-        run = max(runs, key=lambda run: run["id"])
-        return "reran" if self.api.write("POST", f"actions/runs/{run['id']}/rerun") \
-            else "write-failed"
+        runs = self.api.event_runs(head, self.workflow)
+        run = max(runs, key=lambda run: run["id"]) if runs else None
+        if run is None:
+            print(f"no completed pull_request_target run of {self.workflow} for this head")
+        elif datetime.now(timezone.utc) - datetime.fromisoformat(run["created_at"]) \
+                >= RERUN_LIMIT:
+            print(f"run {run['id']} is past GitHub's 30-day re-run limit")
+        else:
+            if self.moved(head):
+                return "moved"
+            return "reran" if self.api.write("POST", f"actions/runs/{run['id']}/rerun") \
+                else "write-failed"
+        return self.carry(head, found, checks, defer=False)
 
 
 def report(outcomes, listed, gate, default, summary_path):
@@ -244,8 +263,10 @@ def publish(root, env, gh):
         raise GateError("external-id is empty")
     repository = repository_name(env.get("GITHUB_REPOSITORY"), "GITHUB_REPOSITORY")
     default, event_head = route(env)
-    workflow = None if event_head else workflow_path(env, repository)
+    workflow = workflow_path(env, repository)
     snapshot, tree = fetch_snapshot(root, default, gate)
+    redefined = event_head is not None and blob(root, snapshot, workflow) != blob(
+        root, commit_sha(env.get("GITHUB_SHA"), "GITHUB_SHA"), workflow)
     if coverage:
         exempt = {line.split("#", 1)[0].strip()
                   for line in env.get("FRESHNESS_COVERAGE_EXEMPT", "").splitlines()} - {""}
@@ -269,7 +290,8 @@ def publish(root, env, gh):
     fetch_heads(root, heads, repository)
     details = (f"{env.get('GITHUB_SERVER_URL', 'https://github.com')}/{repository}"
                f"/actions/runs/{env.get('GITHUB_RUN_ID', '')}")
-    stage = Stage(root, api, gate, default, snapshot, external_id, details, workflow)
+    stage = Stage(root, api, gate, default, snapshot, external_id, details, workflow,
+                  event_head is None, redefined)
     outcomes = [stage.publish(head) for head in heads]
     report(outcomes, listed, gate, default,
            None if dry_run else env.get("GITHUB_STEP_SUMMARY"))
