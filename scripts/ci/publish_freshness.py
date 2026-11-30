@@ -16,9 +16,9 @@ check is stamped newer or is an unstamped red against a green verdict, and
 creates one only on a head with no `gate freshness` check, or on a push for a
 head that cannot be re-run. It writes nothing, and an event run fails, when
 the stamp cannot be ordered or a GitHub API read fails, and writes nothing
-and exits 0 when the head moved. Every other event fails, publishing nothing. Inputs arrive as
-FRESHNESS_* variables from publish/action.yml and event values from
-GITHUB_EVENT_PATH alone.
+and exits 0 when the head moved. Every other event fails, publishing nothing.
+Inputs arrive as FRESHNESS_* variables from publish/action.yml and event
+values from GITHUB_EVENT_PATH alone.
 
     scripts/ci/publish_freshness.py [--root DIR]
 """
