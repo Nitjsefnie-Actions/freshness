@@ -220,6 +220,20 @@ def test_a_stale_head_lists_every_stale_commit_and_its_gate_paths(tmp, monkeypat
         f'main {snapshot}']
 
 
+def test_a_gated_file_renamed_out_of_its_family_counts_by_its_old_path(
+        tmp, monkeypatch, capsys):
+    world = World(tmp)
+    sha = world.commit('feat', 'feat', {'src.py': '1\n'})
+    moved = world.commit('main', 'move the gate out', {'tools/gate.py': 'pass\n'},
+                         deletes=['scripts/ci/gate.py'])
+    world.clone_checkout()
+    result, body = _posted(world, monkeypatch, capsys, sha)
+    assert result.code == 1 and body['conclusion'] == 'failure'
+    assert body['output']['title'] == (f'Stale against main {moved[:12]}: {moved[:12]} '
+                                       'touches scripts/ci/gate.py')
+    assert body['output']['summary'].split('\n')[0] == f'{moved[:12]} touches scripts/ci/gate.py'
+
+
 @pytest.mark.parametrize('evil', [False, True])
 def test_a_merge_commit_the_head_lacks_counts_by_its_diff_against_each_parent(
         tmp, monkeypatch, capsys, evil):

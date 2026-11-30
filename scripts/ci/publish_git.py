@@ -118,8 +118,10 @@ def fetch_heads(root, heads, repository):
 
 def verdict(root, gate, default, snapshot, head):
     stamp = f"{default} {snapshot}"
-    # -z and the \x01 marker keep a quoted, spaced or hex-named path one path.
-    done = _run(root, "log", "-m", "-z", "--name-only", "--format=%x01%H", snapshot, f"^{head}")
+    # -z and the \x01 marker keep a quoted, spaced or hex-named path one path;
+    # --no-renames lists a rename's old path too, so a gated file moved out still counts.
+    done = _run(root, "log", "-m", "-z", "--no-renames", "--name-only", "--format=%x01%H",
+                snapshot, f"^{head}")
     if done.returncode:
         cause = done.stderr.decode("utf-8", "replace").strip() or f"git exited {done.returncode}"
         return Verdict("failure", "gate freshness could not be computed",
