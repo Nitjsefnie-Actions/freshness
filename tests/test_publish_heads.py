@@ -292,6 +292,32 @@ def test_an_unreadable_revalidation_is_the_event_heads_error(tmp, monkeypatch, c
         assert f'pull request 5: {cause}' in result.out
 
 
+# GitHub's documented output.summary limit (docs.github.com/en/rest/checks/runs), held here.
+LIMIT = 65535
+TAIL = '\nRebase onto main so the head contains every gate-defining commit.\nmain ' + 'c' * 40
+
+
+def test_the_summary_limit_is_github_s_documented_one():
+    assert _util.load(P.ROOT / 'scripts/ci/publish_git.py', 'publish_git').SUMMARY_LIMIT == LIMIT
+
+
+@pytest.mark.parametrize('total, first', [(600, 73), (490, 74)])
+def test_a_shortened_summary_lists_every_commit_that_fits(total, first):
+    """(600, 73) lands where the newline before a line decides its fit; (490, 74) where the
+    omitted count drops from two digits to one."""
+    publish_git = _util.load(P.ROOT / 'scripts/ci/publish_git.py', 'publish_git')
+    hits, snapshot = _summary_of([first] + [100] * (total - 1))
+    hits[f'{0:040x}'] = [f'scripts/ci/{"y" * first}.py']
+    lines = [f'{sha[:12]} touches {paths[0]}' for sha, paths in hits.items()]
+
+    def render(count):
+        count_line = f'{total - count} more stale commit(s) not listed'
+        return '\n'.join(lines[:count] + [count_line]) + TAIL
+    short = publish_git.stale_summary(hits, 'main', snapshot)
+    listed = short.count(' touches ')
+    assert short == render(listed) and len(short) <= LIMIT < len(render(listed + 1))
+
+
 def _summary_of(lines, snapshot='c' * 40):
     """Synthetic stale commits, each touching one path, built to the sizes the limit needs."""
     hits = {f'{n:040x}': [f'scripts/ci/{"x" * width}.py'] for n, width in enumerate(lines)}
@@ -302,15 +328,15 @@ def test_a_summary_at_the_limit_is_written_whole():
     publish_git = _util.load(P.ROOT / 'scripts/ci/publish_git.py', 'publish_git')
     hits, snapshot = _summary_of([100] * 400)
     hits[f'{400:040x}'] = ['scripts/ci/.py']
-    width = publish_git.SUMMARY_LIMIT - len(publish_git.stale_summary(hits, 'main', snapshot))
+    width = LIMIT - len(publish_git.stale_summary(hits, 'main', snapshot))
     hits[f'{400:040x}'] = [f'scripts/ci/{"y" * width}.py']
     whole = publish_git.stale_summary(hits, 'main', snapshot)
-    assert len(whole) == publish_git.SUMMARY_LIMIT and whole.count(' touches ') == 401
+    assert len(whole) == LIMIT and whole.count(' touches ') == 401
     assert whole.endswith(f'every gate-defining commit.\nmain {snapshot}')
     hits[f'{400:040x}'] = [f'scripts/ci/{"y" * (width + 1)}.py']
     short = publish_git.stale_summary(hits, 'main', snapshot)
     lines = short.split('\n')
-    assert len(short) <= publish_git.SUMMARY_LIMIT and short.count(' touches ') == 400
+    assert len(short) <= LIMIT and short.count(' touches ') == 400
     assert lines[-3:] == ['1 more stale commit(s) not listed',
                           'Rebase onto main so the head contains every gate-defining commit.',
                           f'main {snapshot}']
@@ -321,9 +347,9 @@ def test_a_shortened_summary_lists_what_fits_and_counts_the_rest():
     hits, snapshot = _summary_of([300] * 1000)
     short = publish_git.stale_summary(hits, 'main', snapshot)
     listed = short.count(' touches ')
-    assert 0 < listed < 1000 and len(short) <= publish_git.SUMMARY_LIMIT
+    assert 0 < listed < 1000 and len(short) <= LIMIT
     assert short.split('\n')[listed] == f'{1000 - listed} more stale commit(s) not listed'
-    assert len(short) + len(short.split('\n')[listed - 1]) + 1 > publish_git.SUMMARY_LIMIT
+    assert len(short) + len(short.split('\n')[listed - 1]) + 1 > LIMIT
     assert P.load().stamp_of({'output': {'summary': short}}, 'main') == snapshot
 
 
@@ -336,7 +362,7 @@ def test_a_shortened_summary_fills_the_limit_exactly_and_no_further():
         return [f'{n:040x}'[:12] + f' touches scripts/ci/{"x" * (width if n == 399 else 100)}.py'
                 for n in range(400)]
     count = '10 more stale commit(s) not listed'  # longer than each unlisted `... touches x`
-    width = publish_git.SUMMARY_LIMIT - len('\n'.join(lines(0) + [count]) + tail)
+    width = LIMIT - len('\n'.join(lines(0) + [count]) + tail)
     hits = {f'{n:040x}': [line.split(' touches ')[1]] for n, line in enumerate(lines(width))}
     hits.update({f'{n:040x}': ['x'] for n in range(400, 410)})
     assert publish_git.stale_summary(hits, 'main', snapshot) == '\n'.join(
