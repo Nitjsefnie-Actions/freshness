@@ -243,6 +243,6 @@ PINNED = [
     'requirements-lint.txt', 'requirements-pip-audit.txt', 'requirements-test.txt',
     'requirements-zizmor.txt', 'scripts/ci/freshness_reach.py', 'scripts/ci/freshness_workflows.py',
     'scripts/ci/gate_base_freshness.py', 'scripts/ci/publish_freshness.py',
-    'scripts/ci/publish_git.py', 'scripts/ci/publish_github.py', 'scripts/ci/release_dispatch.py',
+    'scripts/ci/publish_git.py', 'scripts/ci/publish_github.py',
     'scripts/ci/type_ratchet.py', 'setup.cfg',
 ]
