@@ -69,27 +69,34 @@ def test_workflow_audit_includes_composite_metadata(tmp):
     def _run_of(name):
         return next(step['run'] for step in steps if step.get('name') == name)
 
+    def _line(run, start):
+        lines = [line.strip() for line in run.splitlines() if line.strip().startswith(start)]
+        assert len(lines) == 1, (start, lines)
+        return lines[0]
+
     actionlint_run = _run_of('actionlint')
-    assert ('./actionlint -color .github/workflows/*.yml '
-            '"$RUNNER_TEMP/freshness-action-workflow.yml"') in actionlint_run, (
-        'the audit must read the generated wrapper, not only the workflows')
+    assert _line(actionlint_run, './actionlint ') == (
+        './actionlint -color .github/workflows/*.yml "$RUNNER_TEMP/freshness-action-workflow.yml"'
+        ' "$RUNNER_TEMP/freshness-publish-workflow.yml"'), (
+        'the audit must read every generated wrapper, not only the workflows')
     assert "python - <<'PYTHON'" in actionlint_run, (
         'the wrapper is generated in the step, never a committed copy')
-    assert ('zizmor --no-progress action.yml publish/action.yml .github/workflows/'
-            in _run_of('zizmor'))
+    assert _line(_run_of('zizmor'), 'zizmor ') == (
+        'zizmor --no-progress action.yml publish/action.yml .github/workflows/ || status=$?')
 
 
-# The actionlint step derives its lint input from action.yml, never a
+# The actionlint step derives its lint input from each shipped action, never a
 # hand-kept copy: the step's own generation code is executed against the
-# real action.yml and the wrapper it writes is pinned here.
+# real actions and every wrapper it writes is pinned here.
 def test_the_generated_wrapper_mirrors_the_composite_action(tmp):
     step = _named_run(_workflow('actionlint.yml')['jobs']['actionlint']['steps'],
                       'actionlint')
     heredoc = step.split("python - <<'PYTHON'\n", 1)[1].split('\nPYTHON\n', 1)[0]
     staging = Path(tmp) / 'stage'
-    staging.mkdir()
-    (staging / 'action.yml').write_text(
-        (ROOT / 'action.yml').read_text(encoding='utf-8'), encoding='utf-8')
+    (staging / 'publish').mkdir(parents=True)
+    for source in ('action.yml', 'publish/action.yml'):
+        (staging / source).write_text(
+            (ROOT / source).read_text(encoding='utf-8'), encoding='utf-8')
     wrapper_dir = Path(tmp) / 'runner-temp'
     wrapper_dir.mkdir()
     environment = dict(os.environ)
@@ -97,21 +104,23 @@ def test_the_generated_wrapper_mirrors_the_composite_action(tmp):
     subprocess.run([sys.executable, '-c', heredoc], cwd=staging,
                    env=environment, check=True, capture_output=True, text=True)
     loader = yaml.BaseLoader
-    action = yaml.load((staging / 'action.yml').read_text(encoding='utf-8'),
-                       Loader=loader)
-    wrapper = yaml.load(
-        (wrapper_dir / 'freshness-action-workflow.yml').read_text(encoding='utf-8'),
-        Loader=loader)
-    inputs = {name: {'description': spec['description'], 'type': 'string'}
-              for name, spec in action['inputs'].items()}
-    assert wrapper['on'] == {'workflow_dispatch': {'inputs': inputs}}
-    assert wrapper['permissions'] == {}
-    assert wrapper['jobs']['action']['runs-on'] == 'ubuntu-latest'
-    steps = wrapper['jobs']['action']['steps']
-    assert steps[0] == {'uses': './'}
-    assert steps[1:] == action['runs']['steps'], (
-        'the wrapper carries the composite steps verbatim so actionlint '
-        'reads the action, not a retyped copy')
+    assert sorted(path.name for path in wrapper_dir.iterdir()) == [
+        'freshness-action-workflow.yml', 'freshness-publish-workflow.yml']
+    for source, uses, name in (('action.yml', './', 'freshness-action-workflow.yml'),
+                               ('publish/action.yml', './publish',
+                                'freshness-publish-workflow.yml')):
+        action = yaml.load((staging / source).read_text(encoding='utf-8'), Loader=loader)
+        wrapper = yaml.load((wrapper_dir / name).read_text(encoding='utf-8'), Loader=loader)
+        inputs = {key: {'description': spec['description'], 'type': 'string'}
+                  for key, spec in action['inputs'].items()}
+        assert wrapper['on'] == {'workflow_dispatch': {'inputs': inputs}}
+        assert wrapper['permissions'] == {}
+        assert wrapper['jobs']['action']['runs-on'] == 'ubuntu-latest'
+        steps = wrapper['jobs']['action']['steps']
+        assert steps[0] == {'uses': uses}
+        assert steps[1:] == action['runs']['steps'], (
+            'the wrapper carries the composite steps verbatim so actionlint '
+            'reads the action, not a retyped copy')
 
 
 def test_the_freshness_files_are_shipped():
