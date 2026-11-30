@@ -166,6 +166,16 @@ def test_a_post_failing_twice_fails_the_step(tmp, monkeypatch, capsys):
     assert result.err == ['gate freshness: writes failed twice: POST check-runs']
 
 
+def test_dry_run_counts_no_write(tmp, monkeypatch, capsys):
+    world, sha, _ = _world(tmp)
+    gh = Gh({P.pull(5): P.head_of(sha), P.checks(sha): [{'check_runs': []}]})
+    result = run(world, monkeypatch, capsys, gh, event='pull_request_target',
+                 payload=P.pr_event(5, sha, 'feat'), dry_run='true')
+    assert gh.writes() == [] and result.code == 0 and 'dry run: would POST check-runs' in result.out
+    assert result.out[-2].split(':')[0] == f'#5 {sha[:12]} success would-write'
+    assert result.out[-1].startswith('gate freshness: written 0, reran 0, kept 0;')
+
+
 def test_a_custom_external_id_owns_its_checks(tmp, monkeypatch, capsys):
     world, sha, _ = _world(tmp)
     gh = Gh({P.pull(5): P.head_of(sha), patch(20): {},
