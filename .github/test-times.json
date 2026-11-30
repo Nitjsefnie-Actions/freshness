@@ -200,7 +200,8 @@
       ],
       "tests/test_freshness_reach.py": [
         10.04,
-        13.5
+        13.5,
+        7.41
       ],
       "tests/test_freshness_required_checks.py": [
         2.09
