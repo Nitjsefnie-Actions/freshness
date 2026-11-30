@@ -367,3 +367,13 @@ def test_a_shortened_summary_fills_the_limit_exactly_and_no_further():
     hits.update({f'{n:040x}': ['x'] for n in range(400, 410)})
     assert publish_git.stale_summary(hits, 'main', snapshot) == '\n'.join(
         lines(width) + [count]) + tail
+
+
+def test_a_shortened_summary_lists_the_newest_commits_without_a_gap():
+    publish_git = _util.load(P.ROOT / 'scripts/ci/publish_git.py', 'publish_git')
+    widths = [0] * 600
+    widths[300] = LIMIT  # one commit's line alone passes the limit; the 299 after it fit
+    hits, snapshot = _summary_of(widths)
+    short = publish_git.stale_summary(hits, 'main', snapshot)
+    assert short.count(' touches ') == 300
+    assert short.split('\n')[300] == '300 more stale commit(s) not listed'
