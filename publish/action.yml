@@ -3,7 +3,7 @@ description: Publish a gate freshness check run on open pull-request heads when 
 author: Nitjsefnie
 inputs:
   github-token:
-    description: Token that reads pull requests, check runs, runs and contents, writes check runs, and re-runs runs.
+    description: Token that reads pull requests, check runs and runs, writes check runs, and re-runs runs.
     default: ${{ github.token }}
   gate-paths:
     description: Newline-separated gate set, each entry `<dir>/**` or an exact repository path.
