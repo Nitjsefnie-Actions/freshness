@@ -102,11 +102,13 @@ def test_an_unstamped_red_is_never_replaced_by_a_green(tmp, monkeypatch, capsys)
         assert result.out[0].split(':')[0].endswith('success kept')
 
 
-def test_an_unstamped_green_is_replaced_by_a_red(tmp, monkeypatch, capsys):
+def test_an_unstamped_carrier_of_either_colour_is_replaced_by_a_red(tmp, monkeypatch, capsys):
     world, sha, snapshot = _world(tmp, stale=True)
-    result, gh = _publish(world, monkeypatch, capsys, sha, [check(20)], {patch(20): {}})
-    assert [write[:2] for write in gh.writes()] == [patch(20)] and result.code == 1
-    assert gh.writes()[0][2]['output']['summary'].endswith(f'\nmain {snapshot}')
+    for carrier in ('success', 'failure'):
+        result, gh = _publish(world, monkeypatch, capsys, sha, [check(20, carrier)],
+                              {patch(20): {}})
+        assert [write[:2] for write in gh.writes()] == [patch(20)] and result.code == 1
+        assert gh.writes()[0][2]['output']['summary'].endswith(f'\nmain {snapshot}')
 
 
 def test_an_ordering_git_cannot_decide_is_refused_without_a_write(tmp, monkeypatch, capsys):

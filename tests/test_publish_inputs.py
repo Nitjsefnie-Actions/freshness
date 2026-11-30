@@ -174,6 +174,16 @@ def _coverage(tmp, monkeypatch, capsys, extra, **inputs):
     return run(world, monkeypatch, capsys, gh, **{'check_coverage': 'true', **inputs}), gh
 
 
+def test_coverage_reads_the_snapshot_not_the_older_checkout(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    world.commit('main', 'docs', {'docs/n.md': ''})
+    world.clone_checkout()
+    world.commit('main', 'a workflow names docs',
+                 {P.WORKFLOW: P.WORKFLOW_TEXT + '      - run: docs/n.md\n'})
+    result = run(world, monkeypatch, capsys, Gh({}), check_coverage='true')
+    assert result.code == 1 and result.err[0].startswith('gate-paths does not cover docs/n.md,')
+
+
 def test_coverage_passes_when_gate_paths_cover_every_named_file(tmp, monkeypatch, capsys):
     result, _ = _coverage(tmp, monkeypatch, capsys, '      - run: tools/a/run.sh 3.13\n',
                           gate_paths=f'{P.GATE}tools/**')
