@@ -4,6 +4,7 @@ Cache-Control: no-cache, each list is paginated, and each write is retried once.
 import json
 import re
 import subprocess
+from datetime import datetime
 from urllib.parse import quote
 
 NAME = "gate freshness"
@@ -43,21 +44,28 @@ def pull_number(value):
     return value
 
 
+def _naive(text):
+    """True unless text is an ISO 8601 time with an offset, as GitHub writes created_at."""
+    try:
+        return datetime.fromisoformat(text).utcoffset() is None
+    except ValueError:
+        return True
+
+
 class GitHub:
     def __init__(self, repository, gh=run_gh, dry_run=False):
         self.repository, self.gh, self.dry_run = repository, gh, dry_run
         self.failed = []
 
-    def read(self, endpoint, *, listing=False, raw=False):
+    def read(self, endpoint, *, listing=False):
         args = ["api", f"repos/{self.repository}/{endpoint}", "-H", NO_CACHE]
-        args += ["-H", "Accept: application/vnd.github.raw+json"] if raw else []
         args += ["--paginate", "--slurp"] if listing else []
         try:
             done = self.gh(args)
             if done.returncode:
                 raise ApiError(done.stderr.decode("utf-8", "replace").strip()
                                or f"gh exited {done.returncode}")
-            return done.stdout if raw else json.loads(done.stdout)
+            return json.loads(done.stdout)
         except (OSError, ValueError, subprocess.SubprocessError, ApiError) as error:
             raise ApiError(f"cannot read {endpoint}: {error}") from error
 
@@ -114,9 +122,6 @@ class GitHub:
         return [run for run in runs if run.get("name") == NAME
                 and isinstance(run.get("app"), dict) and run["app"].get("slug") == APP]
 
-    def content(self, path, sha):
-        return self.read(f"contents/{quote(path)}?ref={sha}", raw=True)
-
     def event_runs(self, head, path):
         """The head's completed pull_request_target runs of the workflow at path."""
         endpoint = (f"actions/runs?event=pull_request_target&status=completed"
@@ -129,6 +134,9 @@ class GitHub:
                     and run["head_repository"]["full_name"] == head.repo]
         except (KeyError, TypeError) as error:
             raise ApiError(f"{endpoint} is malformed: {error!r}") from error
-        if any(type(run["id"]) is not int for run in runs):
-            raise ApiError(f"{endpoint} lists a run without an integer id")
+        for run in runs:
+            if type(run.get("id")) is not int:
+                raise ApiError(f"{endpoint} lists a run without an integer id")
+            if not isinstance(run.get("created_at"), str) or _naive(run["created_at"]):
+                raise ApiError(f"{endpoint} lists a run without a created_at time")
         return runs

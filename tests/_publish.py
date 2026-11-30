@@ -3,6 +3,7 @@ and a `gh` double that answers only the calls a test models and records each."""
 import json
 import os
 import subprocess
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
@@ -92,10 +93,6 @@ def runs(sha):
                    f'&head_sha={sha}&per_page=100')
 
 
-def content(sha, path=WORKFLOW):
-    return 'GET', f'repos/{REPO}/contents/{path}?ref={sha}'
-
-
 def pull_obj(number, sha, ref, repo=REPO):
     return {'number': number, 'head': {'sha': sha, 'ref': ref, 'repo': {'full_name': repo}},
             'base': {'ref': 'main'}}
@@ -112,9 +109,11 @@ def check(ident, conclusion: 'str | None' = 'success', status='completed', exter
             'app': {'slug': slug}}
 
 
-def run_obj(ident, sha, ref, repo=REPO, path=WORKFLOW, event='pull_request_target'):
+def run_obj(ident, sha, ref, repo=REPO, path=WORKFLOW, event='pull_request_target', days=0.0):
+    created = datetime.now(timezone.utc) - timedelta(days=days)
     return {'id': ident, 'event': event, 'status': 'completed', 'head_sha': sha,
-            'head_branch': ref, 'path': path, 'head_repository': {'full_name': repo}}
+            'head_branch': ref, 'path': path, 'head_repository': {'full_name': repo},
+            'created_at': created.strftime('%Y-%m-%dT%H:%M:%SZ')}
 
 
 def push_event(ref='refs/heads/main'):
@@ -211,6 +210,8 @@ def run(world, monkeypatch, capsys, gh, event='push', payload=None, environ=None
     environment = {'GITHUB_EVENT_NAME': event, 'GITHUB_EVENT_PATH': str(event_file),
                    'GITHUB_REPOSITORY': REPO, 'GITHUB_REF': 'refs/pull/1/merge',
                    'GITHUB_WORKFLOW_REF': f'{REPO}/{WORKFLOW}@refs/heads/main',
+                   'GITHUB_SHA': (git(world.checkout, 'rev-parse', 'HEAD')
+                                  if world.checkout.exists() else None),
                    'GITHUB_SERVER_URL': 'https://github.com', 'GITHUB_RUN_ID': '77',
                    'GITHUB_STEP_SUMMARY': str(summary), 'FRESHNESS_GATE_PATHS': GATE}
     for name in [name for name in os.environ if name.startswith('FRESHNESS_')]:

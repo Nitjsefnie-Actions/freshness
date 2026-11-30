@@ -1,5 +1,5 @@
-"""publish on a default-branch push: keep, re-run and every loud skip, the
-retry across heads, the no-cache reads and the report (rules 8, 9, 11, 12)."""
+"""publish on a default-branch push: keep, re-run, the verdict written where no run
+can, every loud skip, the retry across heads, the no-cache reads and the report."""
 import json
 import sys
 
@@ -9,7 +9,6 @@ import _publish as P
 from _publish import FAIL, Gh, Seq, World, check, run, run_obj
 
 OTHER = 'f' * 40
-WORKFLOW_BYTES = P.WORKFLOW_TEXT.encode()
 
 
 def rerun(ident):
@@ -27,9 +26,8 @@ def _world(tmp, heads=1):
 
 
 def _stale(number, sha, run_id, answers=None):
-    """Answers for one stale head whose newest check is green and whose copy is unedited."""
+    """Answers for one stale head whose newest check is green."""
     return {P.pull(number): P.head_of(sha), P.checks(sha): [{'check_runs': [check(1)]}],
-            P.content(sha): WORKFLOW_BYTES,
             P.runs(sha): [{'workflow_runs': [run_obj(run_id, sha, f'b{number}')]}],
             rerun(run_id): b'', **(answers or {})}
 
@@ -62,7 +60,8 @@ def test_a_head_whose_newest_check_is_red_is_kept(tmp, monkeypatch, capsys):
 
 def test_a_stale_head_reruns_its_newest_matching_event_run(tmp, monkeypatch, capsys):
     world, (sha,) = _world(tmp)
-    candidates = [run_obj(7, sha, 'b1'), run_obj(9, sha, 'b1'), run_obj(11, sha, 'other'),
+    candidates = [run_obj(7, sha, 'b1', days=40), run_obj(9, sha, 'b1', days=29.99),  # limit
+                  run_obj(11, sha, 'other'),
                   run_obj(12, sha, 'b1', repo=P.FORK), run_obj(13, sha, 'b1', path='x.yml'),
                   run_obj(14, sha, 'b1', event='pull_request'), run_obj(15, OTHER, 'b1')]
     answers = _stale(1, sha, 9, {
@@ -74,25 +73,31 @@ def test_a_stale_head_reruns_its_newest_matching_event_run(tmp, monkeypatch, cap
     assert result.out[-2].split(':')[0] == f'#1 {sha[:12]} failure reran'
 
 
-def test_an_edited_or_unreadable_definition_is_skipped_loudly(tmp, monkeypatch, capsys):
+@pytest.mark.parametrize('branch', ['main', 'b1'])
+def test_a_head_whose_workflow_copy_differs_is_rerun(tmp, monkeypatch, capsys, branch):
+    """main moving the workflow or the head editing it; a re-run never runs the head's copy."""
     world, (sha,) = _world(tmp)
-    for answer, line in (
-            (WORKFLOW_BYTES + b'# x\n', f'head carries an edited gate definition: {P.WORKFLOW}'),
-            (FAIL, f'pull request 1: cannot read contents/{P.WORKFLOW}?ref={sha}: HTTP 502: '
-                   'Bad Gateway')):
-        result, gh = _push(world, monkeypatch, capsys, [sha],
-                           _stale(1, sha, 9, {P.content(sha): answer}))
-        assert result.code == 0 and gh.writes() == [] and line in result.out
+    edited = world.commit(branch, 'edit workflow', {P.WORKFLOW: P.WORKFLOW_TEXT + '# x\n'})
+    sha = edited if branch == 'b1' else sha
+    result, gh = _push(world, monkeypatch, capsys, [sha], _stale(1, sha, 9))
+    assert gh.writes() == [(*rerun(9), None)] and result.code == 0
 
 
-def test_a_head_with_no_matching_event_run_is_skipped(tmp, monkeypatch, capsys):
+@pytest.mark.parametrize('days, line', [
+    (None, f'no completed pull_request_target run of {P.WORKFLOW} for this head'),
+    (30.01, "run 9 is past GitHub's 30-day re-run limit")])
+def test_a_head_no_run_can_carry_gets_the_verdict_written(tmp, monkeypatch, capsys, days, line):
     world, (sha,) = _world(tmp)
-    for listed in ([], [run_obj(9, sha, 'other')]):
+    listed = [] if days is None else [run_obj(9, sha, 'b1', days=days)]
+    for found, write in (([check(1, external_id='job')], ('POST', f'repos/{P.REPO}/check-runs')),
+                         ([check(1)], ('PATCH', f'repos/{P.REPO}/check-runs/1'))):
         result, gh = _push(world, monkeypatch, capsys, [sha], _stale(1, sha, 9, {
-            P.runs(sha): [{'workflow_runs': listed}]}))
-        assert result.code == 0 and gh.writes() == []
-        assert f'no completed pull_request_target run of {P.WORKFLOW} for this head' \
-            in result.out
+            P.checks(sha): [{'check_runs': found}], P.runs(sha): [{'workflow_runs': listed}],
+            write: {}}))
+        (method, endpoint, body), = gh.writes()
+        assert (method, endpoint) == write and result.code == 0 and line in result.out
+        assert body['conclusion'] == 'failure' and body['output']['title'].startswith('Stale ')
+        assert result.out[-1].startswith('gate freshness: written 1, reran 0, kept 0;')
 
 
 def test_an_unreadable_head_is_rerun_rather_than_kept(tmp, monkeypatch, capsys):
@@ -103,18 +108,13 @@ def test_an_unreadable_head_is_rerun_rather_than_kept(tmp, monkeypatch, capsys):
     assert result.out[-2] == f'#1 {absent[:12]} failure reran: gate freshness could not be computed'
 
 
-def test_a_head_moving_at_the_run_listing_is_not_rerun(tmp, monkeypatch, capsys):
-    world, (sha,) = _world(tmp)
-    moves = Seq([P.head_of(sha), P.head_of(sha), P.head_of(OTHER)])
-    result, gh = _push(world, monkeypatch, capsys, [sha], _stale(1, sha, 9, {P.pull(1): moves}))
-    assert result.code == 0 and gh.writes() == []
-    assert 'head of pull request 1 moved; skipping' in result.out
-
-
 def test_a_malformed_runs_listing_skips_only_its_head(tmp, monkeypatch, capsys):
     world, (one, two) = _world(tmp, heads=2)
-    for broken in ([{'total_count': 1}], [{'workflow_runs': [{'id': 9}]}],
-                   [{'workflow_runs': [{**run_obj(9, one, 'b1'), 'id': '9'}]}]):
+    good = run_obj(9, one, 'b1')
+    for broken in ([{'total_count': 1}], [{'workflow_runs': [{'id': 9}]}], *(
+            [{'workflow_runs': [{**good, key: value}]}] for key, value in (
+                ('id', '9'), ('created_at', None), ('created_at', 'soon'),
+                ('created_at', good['created_at'][:-1])))):
         answers = {**_stale(1, one, 9, {P.runs(one): broken}), **_stale(2, two, 8)}
         result, gh = _push(world, monkeypatch, capsys, [one, two], answers)
         assert gh.writes() == [(*rerun(8), None)] and result.code == 0
@@ -153,13 +153,12 @@ def test_every_read_is_uncached_and_every_list_paginated(tmp, monkeypatch, capsy
     world, (sha,) = _world(tmp)
     _, gh = _push(world, monkeypatch, capsys, [sha], _stale(1, sha, 9))
     reads = [call for call in gh.calls if call.method == 'GET']
-    assert len(reads) == 7 and len(gh.calls) == 8
+    assert len(reads) == 6 and len(gh.calls) == 7
     lists = ('/pulls?', '/check-runs?', '/actions/runs?')
     for call in reads:
         listing = any(part in call.endpoint for part in lists)
         assert call.flags == ({'--paginate', '--slurp'} if listing else set()), call
-        raw = ('Accept: application/vnd.github.raw+json',) if '/contents/' in call.endpoint else ()
-        assert call.headers == ('Cache-Control: no-cache',) + raw, call
+        assert call.headers == ('Cache-Control: no-cache',), call
 
 
 def test_the_report_counts_and_summarises_every_head(tmp, monkeypatch, capsys):
@@ -229,22 +228,14 @@ def test_the_gh_transport_hands_gh_its_arguments_and_body(tmp, monkeypatch):
     assert json.loads(done.stdout) == [['api', '-X', 'POST', 'x'], '{"a": 1}']
 
 
-def test_a_head_moving_after_its_verdict_is_not_read_further(tmp, monkeypatch, capsys):
+@pytest.mark.parametrize('reads, calls', [(2, 3), (3, 6)])  # after the verdict, at the re-run
+def test_a_head_moving_is_neither_read_further_nor_rerun(tmp, monkeypatch, capsys, reads, calls):
     world, (sha,) = _world(tmp)
-    moves = Seq([P.head_of(sha), P.head_of(OTHER)])
+    moves = Seq([P.head_of(sha)] * (reads - 1) + [P.head_of(OTHER)])
     result, gh = _push(world, monkeypatch, capsys, [sha], _stale(1, sha, 9, {P.pull(1): moves}))
-    assert gh.writes() == [] and len(gh.calls) == 3 and result.code == 0
+    assert gh.writes() == [] and len(gh.calls) == calls and result.code == 0
     assert result.out[-2].split(':')[0] == f'#1 {sha[:12]} failure moved'
-
-
-def test_a_workflow_the_snapshot_lacks_is_skipped(tmp, monkeypatch, capsys):
-    world, (sha,) = _world(tmp)
-    other = '.github/workflows/other.yml'
-    result, gh = _push(world, monkeypatch, capsys, [sha],
-                       _stale(1, sha, 9, {P.content(sha, other): WORKFLOW_BYTES}),
-                       environ={'GITHUB_WORKFLOW_REF': f'{P.REPO}/{other}@refs/heads/main'})
-    assert gh.writes() == [] and result.code == 0
-    assert result.out[0].startswith(f'pull request 1: cannot read {other} at ')
+    assert 'head of pull request 1 moved; skipping' in result.out
 
 
 def test_a_gh_that_cannot_start_is_a_failed_write(tmp, monkeypatch, capsys):
