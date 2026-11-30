@@ -81,8 +81,9 @@ default-branch commit, or when it is unstamped and red and the verdict is
 green. On `pull_request_target` it creates a check run only when the head has
 no `gate freshness` check at all. When git cannot order that check's stamp
 against this run's default-branch commit, or a GitHub API read fails, it
-writes nothing: the event run fails, and a push run skips that head. A write
-that fails twice fails the job in either event. When the head moves
+writes nothing: the event run fails, and a push run skips that head, though
+an unreadable open pull-request list fails it. A write that fails twice fails
+the job in either event. When the head moves
 while the stage works, it writes nothing and the job passes. Every other event
 or branch fails the job and publishes nothing. A head is stale when the
 default branch holds a commit the head lacks that changes a `gate-paths` path.
