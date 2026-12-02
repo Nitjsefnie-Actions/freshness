@@ -55,7 +55,8 @@
       ],
       "tests/test_freshness_reach.py": [
         2.84,
-        3.9
+        3.9,
+        5.65
       ],
       "tests/test_freshness_required_checks.py": [
         1.12
