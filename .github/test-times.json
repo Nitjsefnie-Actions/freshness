@@ -231,7 +231,8 @@
         80.07
       ],
       "tests/test_publish_inputs.py": [
-        103.61
+        103.61,
+        76.32
       ],
       "tests/test_publish_push.py": [
         97.07
