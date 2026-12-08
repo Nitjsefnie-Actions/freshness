@@ -1,7 +1,8 @@
 """What the freshness check derives past a required job's own steps, and how it reads them.
 
 scripts/ci/gate_base_freshness.py's set follows `needs`, local reusable workflows,
-display-name contexts and the scripts a step runs (scripts/ci/freshness_reach.py),
+display-name contexts, the scripts a step runs and the workflows a script names
+(scripts/ci/freshness_reach.py),
 through the workflow reader in scripts/ci/freshness_workflows.py. Every fixture is a
 throwaway git repository under the test's own tmp, never this repository.
 """
@@ -131,6 +132,33 @@ def test_a_self_reference_step_takes_its_action_directory(monkeypatch, tmp):
         '.github/actions/setup/action.yml', '.github/workflows/ci.yml']
 
 
+def test_a_workflow_a_script_names_by_path_has_every_job_reached(monkeypatch, tmp):
+    # fold.py names perf.yml, whose script names chain.yml; a step's text, a Python directory
+    # literal and a shell directory listing name workflows without reaching their jobs.
+    workflows = {name: 'name: w\njobs:\n' + ''.join(JOB.format(job=job, body=f'    steps:\n'
+                                                               f'      - run: {run}\n')
+                                                    for job, run in jobs)
+                 for name, jobs in (('gate', [('fold', 'python fold.py && bash wait.sh'),
+                                              ('actionlint',
+                                               'actionlint .github/workflows/lint.yml')]),
+                                    ('perf', [('perf', 'python perf_gate.py'),
+                                              ('other', 'cat other.cfg')]),
+                                    ('chain', [('chain', 'cat chain.cfg')]),
+                                    ('lint', [('rules', 'cat lint.cfg')]),
+                                    ('shell', [('shell', 'cat shell.cfg')]),
+                                    ('dir', [('dir', 'cat dir.cfg')]))}
+    files = {f'.github/workflows/{name}.yml': text for name, text in workflows.items()}
+    files.update({name: name for name in ('other.cfg', 'chain.cfg', 'lint.cfg', 'shell.cfg',
+                                          'dir.cfg')})
+    files.update({'fold.py': 'COVERED = (".github/workflows/perf.yml", ".github/workflows")\n',
+                  'perf_gate.py': 'CHAIN = ".github/workflows/chain.yml"\n',
+                  'wait.sh': 'gh run watch ./.github/workflows/shell.yml\nls .github/workflows\n'})
+    assert _derive(monkeypatch, tmp, files, 'fold', 'actionlint') == [
+        '.github/workflows/chain.yml', '.github/workflows/dir.yml', '.github/workflows/gate.yml',
+        '.github/workflows/lint.yml', '.github/workflows/perf.yml', '.github/workflows/shell.yml',
+        'chain.cfg', 'fold.py', 'other.cfg', 'perf_gate.py', 'shell.cfg', 'wait.sh']
+
+
 # --- the files a reached script names --------------------------------------------
 
 
@@ -213,7 +241,8 @@ def test_an_anchor_alias_or_merge_in_a_step_refuses(steps):
 # The exact derived set on this repository's HEAD: a required job naming a new file forces this
 # pin to change in the same commit, so the set can neither shrink nor grow in silence. The test
 # job's `tests` input names `tests/`, which resolves to every tracked file under it; the files
-# the suite's own literals name, such as `LICENSE`, are files a required check reads.
+# the suite's own literals name, such as `LICENSE`, are files a required check reads, and PINNED
+# naming every workflow reaches every job, so the ratchet records their `with:` values name.
 # Run under an ASCII locale, as on a Windows runner: the scripts it reads are UTF-8 all the same.
 def test_gate_paths_on_this_repository():
     script = str(ROOT / 'scripts/ci/gate_base_freshness.py')
@@ -227,8 +256,8 @@ def test_gate_paths_on_this_repository():
 
 
 PINNED = [
-    '.github/PULL_REQUEST_TEMPLATE.md', '.github/ci-thresholds.json', '.github/dependabot.yml',
-    '.github/test-times.json',
+    '.github/PULL_REQUEST_TEMPLATE.md', '.github/ci-thresholds.json', '.github/comment-share.json',
+    '.github/dependabot.yml', '.github/size-baseline.json', '.github/test-times.json',
     '.github/workflows/actionlint.yml', '.github/workflows/audit.yml',
     '.github/workflows/claim.yml', '.github/workflows/codeql.yml',
     '.github/workflows/comment-share.yml', '.github/workflows/lint.yml',

@@ -34,7 +34,9 @@ jobs run is followed to a fixpoint: a shell script's text is read like a
 step's, and a Python module brings the tracked modules it imports (indexed
 under every suffix of their paths, since the runner's `sys.path` is not text)
 and the tracked files its string literals, `/`-chains and `join` calls name
-exactly, from the root or its own directory. A step's token names a tracked
+exactly, from the root or its own directory. A tracked workflow a followed
+script names by its exact path, as a gate waiting on its runs does, has every
+job reached in turn. A step's token names a tracked
 file or every file under a tracked directory; a glob such as
 `.github/workflows/*.yml` breaks at the `*`, and the directory before it is
 taken whole, which is what the glob meant. Over-broad on purpose: a wider
@@ -163,9 +165,30 @@ def gate_paths(root):
                 what=f"read {workflow}"), workflow)
     if not REQUIRED_CHECKS:
         raise GateError("FRESHNESS_REQUIRED_CHECKS names no required check of main's ruleset")
-    reached = reached_jobs(parsed, required_jobs(parsed, REQUIRED_CHECKS, WORKFLOW_DIR))
+    starts = required_jobs(parsed, REQUIRED_CHECKS, WORKFLOW_DIR)
+    reached, named, derived = set(), set(), set()
+    while starts:
+        jobs = reached_jobs(parsed, starts) - reached
+        reached |= jobs
+        named |= step_paths(parsed, jobs, files)
+        if not named:
+            raise GateError(
+                "the required checks name no file in this tree, so there is nothing "
+                "to compare and this run can vouch for nothing")
+        # A reached job's workflow defines it: a change there is a change to the check.
+        derived, exact = script_reach(named | {workflow for workflow, _ in reached}, files,
+                                      lambda path: git(root, "cat-file", "blob", f"HEAD:{path}",
+                                                       what=f"read {path}"))
+        # A script naming a workflow's path waits on or dispatches its runs, so every job runs.
+        starts = [(workflow, job_id) for workflow in sorted(exact & parsed.keys())
+                  for job_id in parsed[workflow] if (workflow, job_id) not in reached]
+    return sorted(derived)
+
+
+def step_paths(parsed, jobs, files):
+    """The tracked files the steps of `jobs` name."""
     derived = set()
-    for workflow, job_id in sorted(reached):
+    for workflow, job_id in sorted(jobs):
         job = parsed[workflow][job_id]
         texts = [job.parameters]
         for step in job.steps:
@@ -182,14 +205,7 @@ def gate_paths(root):
             texts += [step["run"] or "", step["with"] or ""]
         for candidate in candidates("\n".join(texts)):
             derived.update(resolve(candidate, files))
-    if not derived:
-        raise GateError(
-            "the required checks name no file in this tree, so there is nothing "
-            "to compare and this run can vouch for nothing")
-    # A reached job's workflow defines it: a change there is a change to the check.
-    derived.update(workflow for workflow, _ in reached)
-    return sorted(script_reach(derived, files, lambda path: git(
-        root, "cat-file", "blob", f"HEAD:{path}", what=f"read {path}")))
+    return derived
 
 
 # --- the comparison --------------------------------------------------------

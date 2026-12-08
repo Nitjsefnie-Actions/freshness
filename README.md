@@ -37,7 +37,8 @@ The action reads the default branch's rules with the job's token and takes the
 required status checks from them. It derives, from the head's own workflows,
 every file those required jobs read: the jobs they `needs`, the local reusable
 workflows they call, and the tracked scripts their steps run, followed through
-imports and the files the scripts name. It then fails when the default branch
+imports and the files the scripts name; a workflow a script names by its path
+has every job followed the same way. It then fails when the default branch
 holds a commit touching one of those files that the head does not contain. It
 passes on every other event, and on a `push` to a head the default branch
 already holds.
