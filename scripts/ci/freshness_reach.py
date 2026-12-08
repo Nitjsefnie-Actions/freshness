@@ -137,7 +137,7 @@ def division_chain(node):
 
 
 def named_by(path, text, files, index):
-    here, found = posixpath.dirname(path), set()
+    here, found, exact = posixpath.dirname(path), set(), set()
     if path.endswith(".py"):
         try:
             tree = ast.parse(text, filename=path)
@@ -149,23 +149,29 @@ def named_by(path, text, files, index):
         for module in modules:
             found.update(index.get(module, ()))
         # A literal names an exact file only; a directory literal expands nothing.
-        found.update(name for literal in literals if literal for base in ("", here)
+        exact.update(name for literal in literals if literal for base in ("", here)
                      if (name := posixpath.normpath(posixpath.join(base, literal))) in files)
     else:
         for candidate in candidates(text):
             for base in ("", here):
-                found.update(resolve(posixpath.join(base, candidate.lstrip("/")), files))
-    return found
+                joined = posixpath.join(base, candidate.lstrip("/"))
+                hits = resolve(joined, files)
+                found.update(hits)
+                # A directory's files are under it, never equal to it.
+                exact.update(hit for hit in hits if hit == posixpath.normpath(joined))
+    return found | exact, exact
 
 
 def script_reach(paths, files, read):
     tracked, index = set(files), module_index(files)
-    reached = set(paths)
+    reached, exact = set(paths), set()
     pending = sorted(path for path in reached if path.endswith(SCRIPTS))
     while pending:
         path = pending.pop()
-        for new in sorted(named_by(path, read(path), tracked, index) - reached):
+        named, named_exactly = named_by(path, read(path), tracked, index)
+        exact |= named_exactly
+        for new in sorted(named - reached):
             reached.add(new)
             if new.endswith(SCRIPTS):
                 pending.append(new)
-    return reached
+    return reached, exact
