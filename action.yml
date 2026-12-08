@@ -5,6 +5,9 @@ inputs:
   github-token:
     description: Token that reads the default branch's rules.
     default: ${{ github.token }}
+  exclude-paths:
+    description: Newline-separated exact tracked paths the derived set leaves out; an untracked one fails the run.
+    default: ""
 runs:
   using: composite
   steps:
@@ -14,6 +17,7 @@ runs:
         FRESHNESS_ACTION_PATH: ${{ github.action_path }}
         GH_TOKEN: ${{ inputs.github-token }}
         FRESHNESS_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        FRESHNESS_EXCLUDE_PATHS: ${{ inputs.exclude-paths }}
       run: |
         FRESHNESS_REQUIRED_CHECKS=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/${FRESHNESS_DEFAULT_BRANCH:-main}" --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context')
         export FRESHNESS_REQUIRED_CHECKS
