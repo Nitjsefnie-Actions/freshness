@@ -118,6 +118,10 @@ jobs:
         # head that fails here never pays for what follows.
         env:
           GH_TOKEN: ${{ github.token }}
+          # Floors are read at the base ref, and test times only pick each test file's shard.
+          FRESHNESS_EXCLUDE_PATHS: |
+            .github/ci-thresholds.json
+            .github/test-times.json
         run: |
           FRESHNESS_REQUIRED_CHECKS=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context')
           export FRESHNESS_REQUIRED_CHECKS
