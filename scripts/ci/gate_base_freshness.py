@@ -81,6 +81,7 @@ misreading.
 pins the derivation.
 """
 
+import functools
 import os
 import subprocess
 import sys
@@ -178,6 +179,8 @@ def gate_paths(root):
             raise GateError(f"exclude-paths entry {path!r} names no file this head tracks")
     starts = required_jobs(parsed, REQUIRED_CHECKS, WORKFLOW_DIR)
     reached, named, derived = set(), set(), set()
+    read = functools.cache(lambda path: git(root, "cat-file", "blob", f"HEAD:{path}",
+                                            what=f"read {path}"))
     while starts:
         jobs = reached_jobs(parsed, starts) - reached
         reached |= jobs
@@ -187,9 +190,7 @@ def gate_paths(root):
                 "the required checks name no file in this tree, so there is nothing "
                 "to compare and this run can vouch for nothing")
         # A reached job's workflow defines it: a change there is a change to the check.
-        derived, exact = script_reach(named | {workflow for workflow, _ in reached}, files,
-                                      lambda path: git(root, "cat-file", "blob", f"HEAD:{path}",
-                                                       what=f"read {path}"))
+        derived, exact = script_reach(named | {workflow for workflow, _ in reached}, files, read)
         # A script naming a workflow's path waits on or dispatches its runs, so every job runs.
         starts = [(workflow, job_id) for workflow in sorted(exact & parsed.keys())
                   for job_id in parsed[workflow] if (workflow, job_id) not in reached]
