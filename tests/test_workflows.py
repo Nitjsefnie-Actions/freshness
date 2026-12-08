@@ -105,10 +105,15 @@ def test_the_generated_wrapper_mirrors_the_composite_action(tmp):
             'reads the action, not a retyped copy')
 
 
-# A head one records-only commit behind main stays fresh with the paths the step leaves out,
-# read from the step itself; without them the same head is red, so the fixture reaches each.
-@pytest.mark.parametrize('record', ['.github/test-times.json', '.github/ci-thresholds.json'])
-def test_a_records_only_commit_on_main_leaves_a_head_fresh(tmp, record):
+# A head one records-only commit behind main is red without the paths the step leaves out,
+# read from the step itself, and fresh with them; a record whose check reads the head's copy
+# stays red.
+@pytest.mark.parametrize('record, left_out', [('.github/test-times.json', True),
+                                              ('.github/ci-thresholds.json', True),
+                                              ('.github/size-baseline.json', False),
+                                              ('.github/comment-share.json', False)])
+def test_a_records_only_commit_on_main_stales_a_head_only_for_a_kept_record(tmp, record,
+                                                                            left_out):
     steps = _workflow('actionlint.yml')['jobs']['actionlint']['steps']
     name = "Require this head to carry main's gate-defining commits"
     step_env = next(step['env'] for step in steps if step.get('name') == name)
@@ -144,7 +149,7 @@ def test_a_records_only_commit_on_main_leaves_a_head_fresh(tmp, record):
     assert stale.returncode == 1 and record in stale.stdout, stale.stdout + stale.stderr
     fresh = subprocess.run(script, capture_output=True, text=True, check=False, env={
         **environment, 'FRESHNESS_EXCLUDE_PATHS': step_env['FRESHNESS_EXCLUDE_PATHS']})
-    assert fresh.returncode == 0, fresh.stdout + fresh.stderr
+    assert fresh.returncode == (0 if left_out else 1), fresh.stdout + fresh.stderr
 
 
 def test_the_freshness_files_are_shipped():
