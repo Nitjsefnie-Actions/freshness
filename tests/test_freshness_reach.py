@@ -2,7 +2,7 @@
 
 scripts/ci/gate_base_freshness.py's set follows `needs`, local reusable workflows,
 display-name contexts, the scripts a step runs and the workflows a script names
-(scripts/ci/freshness_reach.py),
+(scripts/ci/freshness_reach.py), less the excluded paths,
 through the workflow reader in scripts/ci/freshness_workflows.py. Every fixture is a
 throwaway git repository under the test's own tmp, never this repository.
 """
@@ -14,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 JOB = '  {job}:\n    runs-on: ubuntu-latest\n{body}'
@@ -157,6 +158,24 @@ def test_a_workflow_a_script_names_by_path_has_every_job_reached(monkeypatch, tm
         '.github/workflows/chain.yml', '.github/workflows/dir.yml', '.github/workflows/gate.yml',
         '.github/workflows/lint.yml', '.github/workflows/perf.yml', '.github/workflows/shell.yml',
         'chain.cfg', 'fold.py', 'other.cfg', 'perf_gate.py', 'shell.cfg', 'wait.sh']
+
+
+def test_excluded_paths_leave_the_set_after_its_reach_and_an_untracked_one_refuses(
+        monkeypatch, tmp):
+    action = yaml.load((ROOT / 'action.yml').read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
+    assert action['inputs']['exclude-paths']['default'] == ''
+    # The variable the action hands the input through, so a rename on either side fails here.
+    (variable,) = [name for name, value in action['runs']['steps'][0]['env'].items()
+                   if value == '${{ inputs.exclude-paths }}']
+    files = {'.github/workflows/ci.yml': _workflow('      - run: python gate.py .github/r.json\n'),
+             'gate.py': 'open("data.cfg")\n', 'data.cfg': '', '.github/r.json': '{}\n',
+             'README.md': ''}
+    monkeypatch.setenv(variable, ' .github/r.json\n\ngate.py\nREADME.md\n')
+    assert _derive(monkeypatch, tmp, files, 'test') == ['.github/workflows/ci.yml', 'data.cfg']
+    for entry in ('gone.json', '.github', './gate.py'):
+        monkeypatch.setenv(variable, entry)
+        assert f"exclude-paths entry '{entry}' names no file" in _refusal(
+            monkeypatch, tmp, files, 'test')
 
 
 # --- the files a reached script names --------------------------------------------

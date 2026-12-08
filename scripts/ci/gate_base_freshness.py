@@ -41,6 +41,8 @@ file or every file under a tracked directory; a glob such as
 `.github/workflows/*.yml` breaks at the `*`, and the directory before it is
 taken whole, which is what the glob meant. Over-broad on purpose: a wider
 set is a rebase nobody strictly owed, a narrower one a green nobody earned.
+FRESHNESS_EXCLUDE_PATHS (the action's `exclude-paths`) drops exact tracked
+paths from the result, such as records a ratchet reads at the base revision.
 
 WHAT IT CANNOT SEE. The derivation reads text, so a file a required check
 reads with no `run:` block or `with:` value naming it is outside it. Named
@@ -101,6 +103,10 @@ __all__ = ("GateError", "WorkflowError", "gate_paths", "check", "main")
 REQUIRED_CHECKS = tuple(dict.fromkeys(
     context.strip() for context in
     os.environ.get("FRESHNESS_REQUIRED_CHECKS", "").splitlines() if context.strip()))
+
+# The action's exclude-paths input: exact tracked paths the derived set leaves out.
+EXCLUDED = tuple(path.strip() for path in
+                 os.environ.get("FRESHNESS_EXCLUDE_PATHS", "").splitlines() if path.strip())
 
 # The default branch a required check's head is compared against, which the calling step names.
 BASE_BRANCH = os.environ.get("FRESHNESS_DEFAULT_BRANCH") or "main"
@@ -165,6 +171,9 @@ def gate_paths(root):
                 what=f"read {workflow}"), workflow)
     if not REQUIRED_CHECKS:
         raise GateError("FRESHNESS_REQUIRED_CHECKS names no required check of main's ruleset")
+    for path in EXCLUDED:
+        if path not in files:
+            raise GateError(f"exclude-paths entry {path!r} names no file this head tracks")
     starts = required_jobs(parsed, REQUIRED_CHECKS, WORKFLOW_DIR)
     reached, named, derived = set(), set(), set()
     while starts:
@@ -182,7 +191,7 @@ def gate_paths(root):
         # A script naming a workflow's path waits on or dispatches its runs, so every job runs.
         starts = [(workflow, job_id) for workflow in sorted(exact & parsed.keys())
                   for job_id in parsed[workflow] if (workflow, job_id) not in reached]
-    return sorted(derived)
+    return sorted(derived - set(EXCLUDED))
 
 
 def step_paths(parsed, jobs, files):
