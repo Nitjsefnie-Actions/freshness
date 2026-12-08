@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,6 +103,48 @@ def test_the_generated_wrapper_mirrors_the_composite_action(tmp):
         assert steps[1:] == action['runs']['steps'], (
             'the wrapper carries the composite steps verbatim so actionlint '
             'reads the action, not a retyped copy')
+
+
+# A head one records-only commit behind main stays fresh with the paths the step leaves out,
+# read from the step itself; without them the same head is red, so the fixture reaches each.
+@pytest.mark.parametrize('record', ['.github/test-times.json', '.github/ci-thresholds.json'])
+def test_a_records_only_commit_on_main_leaves_a_head_fresh(tmp, record):
+    steps = _workflow('actionlint.yml')['jobs']['actionlint']['steps']
+    name = "Require this head to carry main's gate-defining commits"
+    step_env = next(step['env'] for step in steps if step.get('name') == name)
+    repo, origin, other = (Path(tmp) / name for name in ('repo', 'origin.git', 'other'))
+
+    def git(cwd, *arguments):
+        subprocess.run(['git', '-C', str(cwd), *arguments], check=True, capture_output=True)
+
+    def identify(clone):
+        for key, value in (('user.name', 'fixture'), ('user.email', 'fixture@example.com'),
+                           ('commit.gpgsign', 'false')):
+            git(clone, 'config', key, value)
+    git(tmp, 'init', '-q', '-b', 'main', str(repo))
+    identify(repo)
+    for name in subprocess.run(['git', 'ls-files'], cwd=ROOT, check=True, capture_output=True,
+                               text=True).stdout.splitlines():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_bytes((ROOT / name).read_bytes())
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-qm', 'base: seed')
+    git(tmp, 'clone', '-q', '--bare', str(repo), str(origin))
+    git(repo, 'remote', 'add', 'origin', str(origin))
+    git(tmp, 'clone', '-q', str(origin), str(other))
+    identify(other)
+    with open(other / record, 'a', encoding='utf-8', newline='\n') as handle:
+        handle.write('\n')
+    git(other, 'commit', '-qam', 'chore(ratchet): update the records')
+    git(other, 'push', '-q', 'origin', 'main')
+    script = [sys.executable, str(ROOT / 'scripts/ci/gate_base_freshness.py'), '--root', str(repo)]
+    environment = {key: value for key, value in os.environ.items()
+                   if key != 'FRESHNESS_EXCLUDE_PATHS'} | {'GITHUB_EVENT_NAME': 'pull_request'}
+    stale = subprocess.run(script, env=environment, capture_output=True, text=True, check=False)
+    assert stale.returncode == 1 and record in stale.stdout, stale.stdout + stale.stderr
+    fresh = subprocess.run(script, capture_output=True, text=True, check=False, env={
+        **environment, 'FRESHNESS_EXCLUDE_PATHS': step_env['FRESHNESS_EXCLUDE_PATHS']})
+    assert fresh.returncode == 0, fresh.stdout + fresh.stderr
 
 
 def test_the_freshness_files_are_shipped():
