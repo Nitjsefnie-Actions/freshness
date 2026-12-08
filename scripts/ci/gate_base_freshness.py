@@ -65,6 +65,8 @@ gate NARROWER and a narrower gate looks the same as a correct one:
     module imported by a computed name, a path built from a variable, a
     directory a Python literal names, anything a non-Python, non-shell
     script reads, and a remote reusable workflow's own files.
+  - The jobs of a workflow named only by a step's text, by a bare file name
+    or by a shell path through `..`. An excluded script's references stay.
 
 Runs on the standard library alone, so a gate script in syntax newer than the
 runner's `python3` refuses. The workflows are read with a parser for the
