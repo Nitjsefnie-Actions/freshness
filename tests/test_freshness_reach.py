@@ -134,8 +134,8 @@ def test_a_self_reference_step_takes_its_action_directory(monkeypatch, tmp):
 
 
 def test_a_workflow_a_script_names_by_path_has_every_job_reached(monkeypatch, tmp):
-    # fold.py names perf.yml, whose script names chain.yml; a step's text, a Python directory
-    # literal and a shell directory listing name workflows without reaching their jobs.
+    # fold.py names perf.yml, whose script names chain.yml, which calls callee.yml; a step's text,
+    # a Python directory literal and a shell directory listing reach no job.
     workflows = {name: 'name: w\njobs:\n' + ''.join(JOB.format(job=job, body=f'    steps:\n'
                                                                f'      - run: {run}\n')
                                                     for job, run in jobs)
@@ -145,19 +145,22 @@ def test_a_workflow_a_script_names_by_path_has_every_job_reached(monkeypatch, tm
                                     ('perf', [('perf', 'python perf_gate.py'),
                                               ('other', 'cat other.cfg')]),
                                     ('chain', [('chain', 'cat chain.cfg')]),
+                                    ('callee', [('inner', 'cat callee.cfg')]),
                                     ('lint', [('rules', 'cat lint.cfg')]),
                                     ('shell', [('shell', 'cat shell.cfg')]),
                                     ('dir', [('dir', 'cat dir.cfg')]))}
     files = {f'.github/workflows/{name}.yml': text for name, text in workflows.items()}
-    files.update({name: name for name in ('other.cfg', 'chain.cfg', 'lint.cfg', 'shell.cfg',
-                                          'dir.cfg')})
+    files['.github/workflows/chain.yml'] += '  call:\n    uses: ./.github/workflows/callee.yml\n'
+    files.update({name: name for name in ('other.cfg', 'chain.cfg', 'callee.cfg', 'lint.cfg',
+                                          'shell.cfg', 'dir.cfg')})
     files.update({'fold.py': 'COVERED = (".github/workflows/perf.yml", ".github/workflows")\n',
                   'perf_gate.py': 'CHAIN = ".github/workflows/chain.yml"\n',
                   'wait.sh': 'gh run watch ./.github/workflows/shell.yml\nls .github/workflows\n'})
     assert _derive(monkeypatch, tmp, files, 'fold', 'actionlint') == [
-        '.github/workflows/chain.yml', '.github/workflows/dir.yml', '.github/workflows/gate.yml',
-        '.github/workflows/lint.yml', '.github/workflows/perf.yml', '.github/workflows/shell.yml',
-        'chain.cfg', 'fold.py', 'other.cfg', 'perf_gate.py', 'shell.cfg', 'wait.sh']
+        '.github/workflows/callee.yml', '.github/workflows/chain.yml', '.github/workflows/dir.yml',
+        '.github/workflows/gate.yml', '.github/workflows/lint.yml', '.github/workflows/perf.yml',
+        '.github/workflows/shell.yml', 'callee.cfg', 'chain.cfg', 'fold.py', 'other.cfg',
+        'perf_gate.py', 'shell.cfg', 'wait.sh']
 
 
 def test_excluded_paths_leave_the_set_after_its_reach_and_an_untracked_one_refuses(
