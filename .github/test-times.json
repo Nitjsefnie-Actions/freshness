@@ -43,7 +43,8 @@
       "tests/test_workflows.py": [
         3.04,
         1.99,
-        0.24
+        0.24,
+        13.22
       ]
     },
     "macos-latest / Python 3.15": {
@@ -85,7 +86,8 @@
       "tests/test_workflows.py": [
         2.09,
         3.49,
-        0.35
+        0.35,
+        11.01
       ]
     },
     "ubuntu-latest / Python 3.14": {
@@ -109,14 +111,17 @@
         6.99
       ],
       "tests/test_publish_heads.py": [
-        6.3
+        6.3,
+        3.71
       ],
       "tests/test_publish_inputs.py": [
-        5.36
+        5.36,
+        3.5
       ],
       "tests/test_publish_push.py": [
         6.09,
-        8.23
+        8.23,
+        3.68
       ],
       "tests/test_workflows.py": [
         2.52,
@@ -142,7 +147,8 @@
         7.18
       ],
       "tests/test_publish_event.py": [
-        6.1
+        6.1,
+        3.64
       ],
       "tests/test_publish_heads.py": [
         6.97,
@@ -183,7 +189,8 @@
         65.8
       ],
       "tests/test_publish_event.py": [
-        99.08
+        99.08,
+        125.97
       ],
       "tests/test_publish_heads.py": [
         75.02,
@@ -195,14 +202,16 @@
       ],
       "tests/test_publish_push.py": [
         65.47,
-        88.73
+        88.73,
+        127.15
       ],
       "tests/test_workflows.py": [
         7.03,
         8.9,
         12.38,
         5.07,
-        0.37
+        0.37,
+        32.16
       ]
     },
     "windows-latest / Python 3.15": {
@@ -224,7 +233,8 @@
         48.99
       ],
       "tests/test_publish_event.py": [
-        98.0
+        98.0,
+        65.81
       ],
       "tests/test_publish_heads.py": [
         109.45,
@@ -241,7 +251,8 @@
         5.59,
         8.62,
         10.99,
-        0.39
+        0.39,
+        29.98
       ]
     }
   }
