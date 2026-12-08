@@ -149,7 +149,8 @@ def test_a_records_only_commit_on_main_stales_a_head_only_for_a_kept_record(tmp,
     assert stale.returncode == 1 and record in stale.stdout, stale.stdout + stale.stderr
     fresh = subprocess.run(script, capture_output=True, text=True, check=False, env={
         **environment, 'FRESHNESS_EXCLUDE_PATHS': step_env['FRESHNESS_EXCLUDE_PATHS']})
-    assert fresh.returncode == (0 if left_out else 1), fresh.stdout + fresh.stderr
+    expected = (0, False) if left_out else (1, True)
+    assert (fresh.returncode, record in fresh.stdout) == expected, fresh.stdout + fresh.stderr
 
 
 def test_the_freshness_files_are_shipped():
