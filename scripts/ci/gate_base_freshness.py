@@ -42,7 +42,8 @@ file or every file under a tracked directory; a glob such as
 taken whole, which is what the glob meant. Over-broad on purpose: a wider
 set is a rebase nobody strictly owed, a narrower one a green nobody earned.
 FRESHNESS_EXCLUDE_PATHS (the action's `exclude-paths`) drops exact tracked
-paths from the result, such as records a ratchet reads at the base revision.
+paths from the result, such as records a ratchet reads at the base revision;
+what an excluded path reaches (a script's names, a workflow's jobs) stays.
 
 WHAT IT CANNOT SEE. The derivation reads text, so a file a required check
 reads with no `run:` block or `with:` value naming it is outside it. Named
@@ -65,8 +66,9 @@ gate NARROWER and a narrower gate looks the same as a correct one:
     module imported by a computed name, a path built from a variable, a
     directory a Python literal names, anything a non-Python, non-shell
     script reads, and a remote reusable workflow's own files.
-  - The jobs of a workflow named only by a step's text, by a bare file name
-    or by a shell path through `..`. An excluded script's references stay.
+  - The jobs of a workflow a followed script does not name by its exact
+    tracked path: one named by a step's text, a bare file name, a shell path
+    through `..`, or a directory or glob, which brings in only its files.
 
 Runs on the standard library alone, so a gate script in syntax newer than the
 runner's `python3` refuses. The workflows are read with a parser for the

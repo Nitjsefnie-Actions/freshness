@@ -57,7 +57,7 @@ them), and a `python3` on `PATH`. Its Python uses only the standard library.
 | Input | Meaning |
 | --- | --- |
 | `github-token` | Optional token that reads the default branch's rules; defaults to the job's `github.token`. |
-| `exclude-paths` | Optional newline-separated exact tracked paths the derived set leaves out, such as records a ratchet rewrites on the default branch and reads at the base revision; a path the head does not track fails the run. Defaults to none. |
+| `exclude-paths` | Optional newline-separated exact tracked paths the derived set leaves out, such as records a ratchet rewrites on the default branch and reads at the base revision; what an excluded path reaches stays in the set, and a path the head does not track fails the run. Defaults to none. |
 
 ## Publishing on every open head
 
