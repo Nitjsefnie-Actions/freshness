@@ -228,7 +228,8 @@
       "tests/test_freshness_reach.py": [
         10.04,
         13.5,
-        7.41
+        7.41,
+        18.89
       ],
       "tests/test_freshness_required_checks.py": [
         2.09
@@ -251,7 +252,8 @@
         76.32
       ],
       "tests/test_publish_push.py": [
-        97.07
+        97.07,
+        215.78
       ],
       "tests/test_workflows.py": [
         5.59,
