@@ -98,7 +98,8 @@
         10.0
       ],
       "tests/test_freshness_reach.py": [
-        0.96
+        0.96,
+        1.99
       ],
       "tests/test_freshness_required_checks.py": [
         1.02
@@ -114,11 +115,13 @@
       ],
       "tests/test_publish_heads.py": [
         6.3,
-        3.71
+        3.71,
+        8.28
       ],
       "tests/test_publish_inputs.py": [
         5.36,
-        3.5
+        3.5,
+        7.92
       ],
       "tests/test_publish_push.py": [
         6.09,
@@ -129,7 +132,8 @@
         2.52,
         1.34,
         0.22,
-        6.18
+        6.18,
+        8.27
       ]
     },
     "ubuntu-latest / Python 3.15": {
