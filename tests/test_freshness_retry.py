@@ -109,6 +109,16 @@ def test_a_run_stops_retrying_once_its_budget_is_spent(monkeypatch):
     assert pauses == [2, 4, 2, 2]
 
 
+def test_a_failed_attempt_s_own_time_is_charged_to_the_budget(monkeypatch):
+    module, pauses = _load(monkeypatch)
+    clock = iter(range(0, 1000, 50))  # each failed attempt takes 50 s
+    monkeypatch.setattr(module.time, 'monotonic', lambda: next(clock))
+    attempt, made = _attempts([OSError('HTTP 502')] * 4)
+    with pytest.raises(OSError):
+        module.retry(attempt, 'read x', OSError)
+    assert (len(made), pauses) == (3, [2, 4])
+
+
 def test_a_decisive_failure_or_an_uncaught_type_is_raised_at_once(monkeypatch):
     module, pauses = _load(monkeypatch)
     for error, caught in ((OSError('gh: Not Found (HTTP 404)'), OSError),
