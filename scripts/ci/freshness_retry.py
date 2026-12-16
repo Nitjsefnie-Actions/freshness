@@ -9,7 +9,7 @@ import time
 PAUSES = (2, 4, 8)
 # Seconds a run may lose to retrying.
 BUDGET = {"left": 120.0}
-# Each pattern holds a space, which no repository name, URL or runner path does.
+# Each pattern holds a space, which no repository name or URL does.
 STATUS = re.compile(r"(?:\bHTTP |returned error: )(\d{3})\b")
 NETWORK = re.compile(
     r"could not resolve host|no such host|name resolution|name or service not known"
