@@ -1,0 +1,97 @@
+"""bot-paths (scripts/ci/freshness_bots.py) in the root action: a lone push GitHub attests."""
+import contextlib
+import io
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+from test_gate_base_freshness import MOVED_GATE, ROOT, _commit, _config, _fixture, _git, _load
+
+BOT = '41898282+github-actions[bot]@users.noreply.github.com'
+ACTIVITY = 'repos/owner/repo/activity?ref=refs%2Fheads%2Fmain&activity_type=push&per_page=100'
+
+
+def _push_as(tmp, origin, email, files):
+    """Push one commit to origin's main from a clone committing as email: (parent, sha)."""
+    other = Path(tmp) / 'bot'
+    _git(tmp, 'clone', str(origin), str(other))
+    _config(other)
+    _git(other, 'config', 'user.email', email)
+    _commit(other, 'chore(data): refresh', files)
+    _git(other, 'push', 'origin', 'main')
+    return _git(other, 'rev-parse', 'HEAD~1').strip(), _git(other, 'rev-parse', 'HEAD').strip()
+
+
+def _check(monkeypatch, repo, bot_paths, pages):
+    """Run main with a gh double answering activity pages [(entries, next cursor)] in turn."""
+    # The variable both actions hand the input through, so a rename on any side fails here.
+    for action in ('action.yml', 'publish/action.yml'):
+        env = yaml.load((ROOT / action).read_text(encoding='utf-8'),
+                        Loader=yaml.BaseLoader)['runs']['steps'][0]['env']
+        assert env['FRESHNESS_BOT_PATHS'] == '${{ inputs.bot-paths }}', action
+    monkeypatch.setenv('FRESHNESS_BOT_PATHS', bot_paths)
+    monkeypatch.setenv('GITHUB_REPOSITORY', 'owner/repo')
+    calls = []
+
+    def gh(args, stdin=None):
+        del stdin
+        calls.append(args[2])
+        if pages is None:
+            return subprocess.CompletedProcess(args, 1, b'', b'gh: Not Found (HTTP 404)')
+        entries, following = pages[int(args[2].partition('&after=')[2] or 0)]
+        link = (f'Link: <https://api.github.com/repositories/1/activity?after={following}>; '
+                'rel="next"\r\n' if following else '')
+        out = f'HTTP/2.0 200 OK\nContent-Type: application/json\r\n{link}\r\n'
+        return subprocess.CompletedProcess(args, 0, (out + json.dumps(entries)).encode(), b'')
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(buffer):
+        code = _load().main(['gate_base_freshness.py', '--root', str(repo)], gh)
+    return code, buffer.getvalue(), calls
+
+
+def test_a_lone_bot_push_touching_only_its_paths_leaves_the_head_fresh(tmp, monkeypatch):
+    repo, origin = _fixture(tmp)
+    parent, sha = _push_as(tmp, origin, BOT, {'run_tests.py': 'x\n'})
+    found = [{'activity_type': 'push', 'before': parent, 'after': sha}]
+    code, out, calls = _check(monkeypatch, repo, f'{BOT} run_tests.py\n{BOT} README.md\n',
+                              [([], '1'), (found, '2')])
+    assert code == 0 and f'Exempt by bot-paths: {sha} chore(data): refresh' in out, out
+    assert 'carries every commit on main' in out
+    assert calls == [ACTIVITY, ACTIVITY + '&after=1']
+
+
+# A pr_merge, a push moving main past more than the commit, another author, an unlisted gate
+# path, no entries, the newest PAGES pages lacking the push, or an unreadable activity: stale.
+@pytest.mark.parametrize('email, files, activity, before, bot_paths, reads', [
+    (BOT, {'run_tests.py': 'x\n'}, 'pr_merge', None, f'{BOT} run_tests.py', 1),
+    (BOT, {'run_tests.py': 'x\n'}, 'push', '0' * 40, f'{BOT} run_tests.py', 1),
+    ('fixture@example.com', {'run_tests.py': 'x\n'}, 'push', None, f'{BOT} run_tests.py', 0),
+    (BOT, {'run_tests.py': 'x\n', '.github/workflows/actionlint.yml': MOVED_GATE}, 'push', None,
+     f'{BOT} run_tests.py', 0),
+    (BOT, {'run_tests.py': 'x\n'}, 'push', None, '', 0),
+    (BOT, {'run_tests.py': 'x\n'}, 'paged', None, f'{BOT} run_tests.py', 10),
+    (BOT, {'run_tests.py': 'x\n'}, 'unreadable', None, f'{BOT} run_tests.py', 1),
+])
+def test_any_other_commit_still_stales_the_head(tmp, monkeypatch, email, files, activity, before,
+                                                bot_paths, reads):
+    repo, origin = _fixture(tmp)
+    parent, sha = _push_as(tmp, origin, email, files)
+    pages = [([{'activity_type': activity, 'before': before or parent, 'after': sha}], None)]
+    if activity == 'paged':
+        pages = [([], str(page + 1)) for page in range(sys.modules['freshness_bots'].PAGES + 1)]
+    code, out, calls = _check(monkeypatch, repo, bot_paths,
+                              None if activity == 'unreadable' else pages)
+    assert code == 1 and 'Exempt' not in out, out
+    assert len(calls) == reads
+    assert ('cannot read the push activity: gh: Not Found (HTTP 404)' in out
+            if activity == 'unreadable' else 'Rebase onto main' in out), out
+
+
+def test_a_malformed_entry_refuses(tmp, monkeypatch):
+    repo, _ = _fixture(tmp)
+    code, out, _ = _check(monkeypatch, repo, 'run_tests.py', None)
+    assert code == 1 and "bot-paths entry 'run_tests.py' is not `<author email> <path>`" in out

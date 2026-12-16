@@ -5,6 +5,7 @@ fork is a second bare repository the checkout reaches through
 `url.<path>.insteadOf https://github.com/`, so the URL the stage builds is
 the URL git is handed.
 """
+import json
 import subprocess
 
 import pytest
@@ -260,6 +261,30 @@ def test_a_stale_head_lists_every_stale_commit_and_its_gate_paths(tmp, monkeypat
         f'{first[:12]} touches scripts/ci/a.py',
         'Rebase onto main so the head contains every gate-defining commit.',
         f'main {snapshot}']
+
+
+BOT = '41898282+github-actions[bot]@users.noreply.github.com'
+ACTIVITY = ('GET', f'repos/{P.REPO}/activity?ref=refs%2Fheads%2Fmain&activity_type=push'
+            '&per_page=100')
+
+
+# A head lacking only a bot's lone push to a listed gate path is fresh; the same commit
+# merged through a pull request (a pr_merge activity) still makes it stale.
+@pytest.mark.parametrize('activity, conclusion', [('push', 'success'), ('pr_merge', 'failure')])
+def test_a_lone_bot_push_to_its_paths_is_judged_as_the_root_action_judges_it(
+        tmp, monkeypatch, capsys, activity, conclusion):
+    world = World(tmp)
+    sha = world.commit('feat', 'feat', {'src.py': '1\n'})
+    git(world.author, 'config', 'user.email', BOT)
+    pushed = world.commit('main', 'chore(data): refresh', {'setup.cfg': '[y]\n'})
+    world.clone_checkout()
+    entries = [{'activity_type': activity, 'before': world.base, 'after': pushed}]
+    gh, payload = _event(sha, {ACTIVITY: b'HTTP/2.0 200 OK\r\n\r\n' + json.dumps(
+        entries).encode()})
+    result = run(world, monkeypatch, capsys, gh, event='pull_request_target', payload=payload,
+                 bot_paths=f'{BOT} setup.cfg')
+    assert gh.writes()[0][2]['conclusion'] == conclusion, result
+    assert ACTIVITY[1] in [call.endpoint for call in gh.calls]
 
 
 def test_a_gated_file_renamed_out_of_its_family_counts_by_its_old_path(

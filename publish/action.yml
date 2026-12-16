@@ -23,6 +23,9 @@ inputs:
   coverage-exempt:
     description: Newline-separated exact tokens the coverage check skips; text after `#` is a comment.
     default: ""
+  bot-paths:
+    description: Newline-separated `<author email> <exact path>` entries; a default-branch commit that author pushed alone, touching only its listed paths, does not make a head stale.
+    default: ""
 runs:
   using: composite
   steps:
@@ -37,4 +40,5 @@ runs:
         FRESHNESS_DRY_RUN: ${{ inputs.dry-run }}
         FRESHNESS_CHECK_COVERAGE: ${{ inputs.check-coverage }}
         FRESHNESS_COVERAGE_EXEMPT: ${{ inputs.coverage-exempt }}
+        FRESHNESS_BOT_PATHS: ${{ inputs.bot-paths }}
       run: python3 -I "$FRESHNESS_ACTION_PATH/../scripts/ci/publish_freshness.py" --root "$GITHUB_WORKSPACE"

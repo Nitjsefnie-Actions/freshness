@@ -171,8 +171,8 @@ def test_runs_without_root_at_scripts_ci_depth_reds_a_stale_head(tmp):
         '.github/workflows/actionlint.yml': MOVED_GATE})
     script = repo / 'scripts/ci/gate_base_freshness.py'
     script.parent.mkdir(parents=True)
-    for n in ('gate_base_freshness', 'freshness_reach', 'freshness_workflows', 'freshness_retry'):
-        (script.parent / f'{n}.py').write_text((ROOT / f'scripts/ci/{n}.py').read_text(
+    for module in (ROOT / 'scripts/ci').glob('*.py'):
+        (script.parent / module.name).write_text(module.read_text(
             encoding='utf-8'), encoding='utf-8', newline='\n')
     done = _freshness(script=script, cwd=str(repo))
     assert done.returncode == 1, (done.stdout, done.stderr)

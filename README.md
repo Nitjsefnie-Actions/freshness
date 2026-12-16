@@ -64,6 +64,32 @@ as another 4xx or a missing ref, is final at once.
 | --- | --- |
 | `github-token` | Optional token that reads the default branch's rules; defaults to the job's `github.token`. |
 | `exclude-paths` | Optional newline-separated exact tracked paths the derived set leaves out, such as records a ratchet rewrites on the default branch and reads at the base revision; what an excluded path reaches stays in the set, and a path the head does not track fails the run. Defaults to none. |
+| `bot-paths` | Optional newline-separated `<author email> <exact path>` entries, as below. Defaults to none. |
+
+### Exempting a bot's data commits
+
+`bot-paths`, an input of both actions, exempts a default-branch commit whose
+git author email has entries when every gate path it touches is listed for
+that email and GitHub's [repository
+activity](https://docs.github.com/rest/repos/repos#list-repository-activities)
+holds a `push` that moved the default branch from the commit's first parent to
+the commit.
+A git author is free text, so the email only selects the commit; the activity
+attests how it arrived. A pull request reaches the branch as a `pr_merge` or
+`merge_queue_merge` activity, so no commit a pull request merges is exempt,
+whatever author it names, and a hand edit of a listed path by anyone else
+still makes a head stale. The activity's actor is not compared, since a push
+made with a deploy key or a workflow token is attributed to a user rather than
+to the bot: anyone allowed to push straight to the default branch can earn the
+exemption with the bot's email. A push carrying several commits is not
+exempt, and only the newest 1000 pushes are searched, at up to 10 extra API
+calls a run; a commit either way still makes a head stale. The activity is read
+with the action's token and retried like the other reads.
+
+```yaml
+          bot-paths: |
+            41898282+github-actions[bot]@users.noreply.github.com data/rates.json
+```
 
 ## Publishing on every open head
 
@@ -142,10 +168,11 @@ jobs:
 | `github-token` | Token that reads pull requests, check runs and runs, writes check runs and re-runs runs; defaults to `github.token`. |
 | `gate-paths` | Required. One entry per line, each `<dir>/**` (every path under `<dir>/`) or an exact path. Any other `*`, `?` or `[` fails the step. An exact path must name a file on the default branch. |
 | `external-id` | The `external_id` of the check runs the stage owns; defaults to `Nitjsefnie-Actions/freshness/publish`. |
-| `call-budget` | Positive integer, default `1200`. The run fails, publishing nothing, when `1 + 9 × open heads` exceeds it; the estimate counts no retry. |
+| `call-budget` | Positive integer, default `1200`. The run fails, publishing nothing, when `1 + 9 × open heads`, plus 10 with `bot-paths`, exceeds it; the estimate counts no retry. |
 | `dry-run` | `true` computes and prints every verdict and writes, re-runs and summarises nothing; defaults to `false`. |
 | `check-coverage` | `true` fails the step on every workflow token that names a tracked file or directory that neither `gate-paths` nor `coverage-exempt` covers; defaults to `false`. |
 | `coverage-exempt` | Exact tokens the coverage check skips, one per line; text after `#` is a comment. |
+| `bot-paths` | `<author email> <exact path>` entries, one per line, judged as the root action judges them (above). |
 
 ### The `pull_request_target` trust boundary
 
@@ -155,8 +182,8 @@ checkout is the default branch at the event, with `persist-credentials:
 false`. Nothing from a pull-request tree is checked out, imported, sourced or
 executed. A head reaches the stage only as git objects that `git log` lists,
 fetched anonymously; the two workflow copies it compares both come from
-default-branch commits. The gate set comes from the default branch's `with:`
-block, and its exact entries are checked against the default branch, so a head
+default-branch commits. The gate set and `bot-paths` come from the default
+branch's `with:` block, and its exact entries are checked against the default branch, so a head
 cannot shrink its own set. Event values reach the scripts only through the
 event file and `env:`, and they are validated before they enter a URL or a git
 argument. `checks: write` is used only to write `gate freshness` check runs:

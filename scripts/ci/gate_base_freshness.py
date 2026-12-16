@@ -44,6 +44,9 @@ set is a rebase nobody strictly owed, a narrower one a green nobody earned.
 FRESHNESS_EXCLUDE_PATHS (the action's `exclude-paths`) drops exact tracked
 paths from the result, such as records a ratchet reads at the base revision;
 what an excluded path reaches (a script's names, a workflow's jobs) stays.
+FRESHNESS_BOT_PATHS (the action's `bot-paths`) exempts the default branch's
+commits a named bot pushed on its own touching only its listed paths, as
+scripts/ci/freshness_bots.py says.
 
 WHAT IT CANNOT SEE. The derivation reads text, so a file a required check
 reads with no `run:` block or `with:` value naming it is outside it. Named
@@ -97,6 +100,10 @@ if __package__:
     from .freshness_workflows import GateError, WorkflowError, workflow_jobs
     # pylint: disable-next=relative-beyond-top-level
     from .freshness_retry import retry
+    # pylint: disable-next=relative-beyond-top-level
+    from .freshness_bots import Bots, parse_bots
+    # pylint: disable-next=relative-beyond-top-level
+    from .publish_github import run_gh
 else:
     # Loaded by path, by the action and the suite alike: its modules sit beside it.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -104,6 +111,8 @@ else:
         LOCAL, candidates, reached_jobs, required_jobs, resolve, script_reach)
     from freshness_workflows import GateError, WorkflowError, workflow_jobs
     from freshness_retry import retry
+    from freshness_bots import Bots, parse_bots
+    from publish_github import run_gh
 
 __all__ = ("GateError", "WorkflowError", "gate_paths", "fetch_branch", "check", "main")
 
@@ -115,6 +124,9 @@ REQUIRED_CHECKS = tuple(dict.fromkeys(
 # The action's exclude-paths input: exact tracked paths the derived set leaves out.
 EXCLUDED = tuple(path.strip() for path in
                  os.environ.get("FRESHNESS_EXCLUDE_PATHS", "").splitlines() if path.strip())
+
+# The action's bot-paths input, `<author email> <path>` lines (scripts/ci/freshness_bots.py).
+BOT_PATHS = os.environ.get("FRESHNESS_BOT_PATHS", "")
 
 # The default branch a required check's head is compared against, which the calling step names.
 BASE_BRANCH = os.environ.get("FRESHNESS_DEFAULT_BRANCH") or "main"
@@ -294,7 +306,8 @@ def stale_commits(root, head, base, paths):
     return stale
 
 
-def check(root, event):
+def check(root, event, gh=run_gh):
+    bots = parse_bots(BOT_PATHS)
     head = git(root, "rev-parse", "--verify", "HEAD^{commit}",
                what="resolve the checked-out head").strip()
     fetch_base(root)
@@ -302,6 +315,13 @@ def check(root, event):
                what=f"resolve origin/{BASE_BRANCH}").strip()
     paths = gate_paths(root)
     stale = stale_commits(root, head, base, paths)
+    if bots:
+        exempt = Bots(bots, os.environ.get("GITHUB_REPOSITORY", ""), BASE_BRANCH, gh,
+                      functools.partial(git, root))
+        for sha, subject, touched in list(stale):
+            if exempt.exempt(sha, touched):
+                print(f"Exempt by bot-paths: {sha} {subject}")
+                stale.remove((sha, subject, touched))
     # The push exemption the module docstring names; every other event is compared.
     if stale and event == "push" and git(
             root, "merge-base", head, base, what="find the merge base").strip() == head:
@@ -335,7 +355,7 @@ def check(root, event):
     return 1
 
 
-def main(argv):
+def main(argv, gh=run_gh):
     # Three parents, not two: this script sits at scripts/ci/, so two parents
     # land on scripts/, and stale_commits() compares with pathspecs —
     # `git log <head>..<base> ... -- <paths>` — which git resolves against the
@@ -363,7 +383,7 @@ def main(argv):
             for path in gate_paths(root):
                 print(path)
             return 0
-        return check(root, os.environ.get("GITHUB_EVENT_NAME", ""))
+        return check(root, os.environ.get("GITHUB_EVENT_NAME", ""), gh)
     except GateError as refusal:
         print(f"head freshness: {refusal}", file=sys.stderr)
         return 1

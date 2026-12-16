@@ -66,6 +66,7 @@ def _required_checks(monkeypatch):
     monkeypatch.setenv('FRESHNESS_REQUIRED_CHECKS',
                        'actionlint\ntest (ubuntu-latest, 3.15, 1/2)\ntest (macos-latest)\nreport\n')
     monkeypatch.delenv('FRESHNESS_EXCLUDE_PATHS', raising=False)
+    monkeypatch.delenv('FRESHNESS_BOT_PATHS', raising=False)
 
 
 def pytest_sessionstart(session):

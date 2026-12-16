@@ -59,6 +59,7 @@ scripts/ci/*
 !scripts/ci/publish_git.py
 !scripts/ci/publish_github.py
 !scripts/ci/freshness_retry.py
+!scripts/ci/freshness_bots.py
 !tests/
 tests/*
 !tests/_util.py
@@ -74,3 +75,4 @@ tests/*
 !tests/test_freshness_required_checks.py
 !tests/test_freshness_reach.py
 !tests/test_freshness_retry.py
+!tests/test_freshness_bots.py
