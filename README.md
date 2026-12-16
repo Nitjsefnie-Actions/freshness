@@ -68,23 +68,24 @@ as another 4xx or a missing ref, is final at once.
 
 ### Exempting a bot's data commits
 
-`bot-paths`, an input of both actions, exempts a default-branch commit whose
-git author email has entries when every gate path it touches is listed for
-that email and GitHub's [repository
+`bot-paths`, an input of both actions, exempts a default-branch commit with
+one parent whose git author email has entries when it touches a gate path,
+every gate path it touches is listed for that email, and GitHub's [repository
 activity](https://docs.github.com/rest/repos/repos#list-repository-activities)
-holds a `push` that moved the default branch from the commit's first parent to
-the commit.
+holds a `push` that moved the default branch from that parent to the commit.
 A git author is free text, so the email only selects the commit; the activity
-attests how it arrived. A pull request reaches the branch as a `pr_merge` or
-`merge_queue_merge` activity, so no commit a pull request merges is exempt,
+attests how it arrived. A pull request GitHub merges reaches the branch as a
+`pr_merge` or `merge_queue_merge` activity, so none of its commits is exempt,
 whatever author it names, and a hand edit of a listed path by anyone else
-still makes a head stale. The activity's actor is not compared, since a push
+still makes a head stale; a pull request's head someone pushes straight to the
+branch is a `push` like any other. The activity's actor is not compared, since a push
 made with a deploy key or a workflow token is attributed to a user rather than
 to the bot: anyone allowed to push straight to the default branch can earn the
 exemption with the bot's email. A push carrying several commits is not
 exempt, and only the newest 1000 pushes are searched, at up to 10 extra API
 calls a run; a commit either way still makes a head stale. The activity is read
-with the action's token and retried like the other reads.
+with the action's token and retried like the other reads; a read that still
+fails counts the commit stale and says why.
 
 ```yaml
           bot-paths: |

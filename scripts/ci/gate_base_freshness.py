@@ -315,6 +315,11 @@ def check(root, event, gh=run_gh):
                what=f"resolve origin/{BASE_BRANCH}").strip()
     paths = gate_paths(root)
     stale = stale_commits(root, head, base, paths)
+    # The push exemption the module docstring names; every other event is compared.
+    if stale and event == "push" and git(
+            root, "merge-base", head, base, what="find the merge base").strip() == head:
+        print(f"This pushed head is already on {BASE_BRANCH}, which has moved past it.")
+        return 0
     if bots:
         exempt = Bots(bots, os.environ.get("GITHUB_REPOSITORY", ""), BASE_BRANCH, gh,
                       functools.partial(git, root))
@@ -322,11 +327,6 @@ def check(root, event, gh=run_gh):
             if exempt.exempt(sha, touched):
                 print(f"Exempt by bot-paths: {sha} {subject}")
                 stale.remove((sha, subject, touched))
-    # The push exemption the module docstring names; every other event is compared.
-    if stale and event == "push" and git(
-            root, "merge-base", head, base, what="find the merge base").strip() == head:
-        print(f"This pushed head is already on {BASE_BRANCH}, which has moved past it.")
-        return 0
     if not stale:
         # "BY NAME": the `.` spelling's whole-tree read is a named reach limit
         # (module docstring), and a green line claiming the whole set over-claims.

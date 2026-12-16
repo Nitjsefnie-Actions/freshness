@@ -15,12 +15,18 @@ BOT = '41898282+github-actions[bot]@users.noreply.github.com'
 ACTIVITY = 'repos/owner/repo/activity?ref=refs%2Fheads%2Fmain&activity_type=push&per_page=100'
 
 
-def _push_as(tmp, origin, email, files):
-    """Push one commit to origin's main from a clone committing as email: (parent, sha)."""
+def _push_as(tmp, origin, email, files, merge=False):
+    """Push one commit, a merge changing files when merge, to origin's main: (parent, sha)."""
     other = Path(tmp) / 'bot'
     _git(tmp, 'clone', str(origin), str(other))
     _config(other)
-    _git(other, 'config', 'user.email', email)
+    _git(other, 'config', *(('committer.email', BOT) if email == 'committer' else
+                            ('user.email', email)))
+    if merge:
+        _git(other, 'checkout', '-q', '-b', 'side')
+        _commit(other, 'docs: a side note', {'notes.txt': 'n\n'})
+        _git(other, 'checkout', '-q', 'main')
+        _git(other, 'merge', '-q', '--no-ff', '--no-commit', 'side')
     _commit(other, 'chore(data): refresh', files)
     _git(other, 'push', 'origin', 'main')
     return _git(other, 'rev-parse', 'HEAD~1').strip(), _git(other, 'rev-parse', 'HEAD').strip()
@@ -40,6 +46,7 @@ def _check(monkeypatch, repo, bot_paths, pages):
     def gh(args, stdin=None):
         del stdin
         calls.append(args[2])
+        assert args[3:] == ['-H', 'Cache-Control: no-cache'], args
         if pages is None:
             return subprocess.CompletedProcess(args, 1, b'', b'gh: Not Found (HTTP 404)')
         entries, following = pages[int(args[2].partition('&after=')[2] or 0)]
@@ -64,12 +71,15 @@ def test_a_lone_bot_push_touching_only_its_paths_leaves_the_head_fresh(tmp, monk
     assert calls == [ACTIVITY, ACTIVITY + '&after=1']
 
 
-# A pr_merge, a push moving main past more than the commit, another author, an unlisted gate
-# path, no entries, the newest PAGES pages lacking the push, or an unreadable activity: stale.
+# A pr_merge, a push moving main past more than the commit, another author (or the bot only as
+# committer), an unlisted gate path, no entries, a merge, the newest PAGES pages lacking the
+# push, or an unreadable activity: stale.
 @pytest.mark.parametrize('email, files, activity, before, bot_paths, reads', [
     (BOT, {'run_tests.py': 'x\n'}, 'pr_merge', None, f'{BOT} run_tests.py', 1),
     (BOT, {'run_tests.py': 'x\n'}, 'push', '0' * 40, f'{BOT} run_tests.py', 1),
     ('fixture@example.com', {'run_tests.py': 'x\n'}, 'push', None, f'{BOT} run_tests.py', 0),
+    ('committer', {'run_tests.py': 'x\n'}, 'push', None, f'{BOT} run_tests.py', 0),
+    (BOT, {'run_tests.py': 'x\n'}, 'merge', None, f'{BOT} run_tests.py', 0),
     (BOT, {'run_tests.py': 'x\n', '.github/workflows/actionlint.yml': MOVED_GATE}, 'push', None,
      f'{BOT} run_tests.py', 0),
     (BOT, {'run_tests.py': 'x\n'}, 'push', None, '', 0),
@@ -79,16 +89,17 @@ def test_a_lone_bot_push_touching_only_its_paths_leaves_the_head_fresh(tmp, monk
 def test_any_other_commit_still_stales_the_head(tmp, monkeypatch, email, files, activity, before,
                                                 bot_paths, reads):
     repo, origin = _fixture(tmp)
-    parent, sha = _push_as(tmp, origin, email, files)
-    pages = [([{'activity_type': activity, 'before': before or parent, 'after': sha}], None)]
+    parent, sha = _push_as(tmp, origin, email, files, merge=activity == 'merge')
+    kind = 'push' if activity == 'merge' else activity
+    pages = [([{'activity_type': kind, 'before': before or parent, 'after': sha}], None)]
     if activity == 'paged':
         pages = [([], str(n + 1)) for n in range(sys.modules[_load().Bots.__module__].PAGES + 1)]
     code, out, calls = _check(monkeypatch, repo, bot_paths,
                               None if activity == 'unreadable' else pages)
-    assert code == 1 and 'Exempt' not in out, out
+    assert code == 1 and 'Exempt' not in out and 'Rebase onto main' in out, out
     assert len(calls) == reads
-    assert ('cannot read the push activity: gh: Not Found (HTTP 404)' in out
-            if activity == 'unreadable' else 'Rebase onto main' in out), out
+    assert (f'bot-paths: cannot read the push activity: gh: Not Found (HTTP 404); {sha[:12]} '
+            'counts as stale' in out) == (activity == 'unreadable'), out
 
 
 def test_a_malformed_entry_refuses(tmp, monkeypatch):

@@ -1,5 +1,5 @@
 """bot-paths: a commit whose author email lists every gate path it touches is exempt when GitHub's
-repository activity holds a `push` moving the default branch from its first parent to it. A pull
+repository activity holds a `push` moving the default branch from its one parent to it. A pull
 request lands as a pr_merge, so its commits never qualify, whatever author they name; README.md
 names what this cannot see."""
 import json
@@ -50,15 +50,19 @@ class Bots:
             return False
         parents, _, author = self.git("show", "-s", "--format=%P%x00%ae", sha,
                                       what=f"read commit {sha}").strip().partition("\0")
-        listed = self.bots.get(author)
-        return listed is not None and set(touched) <= listed \
-            and self.attested((parents.split() or [""])[0], sha)
+        listed, parents = self.bots.get(author), parents.split()
+        return listed is not None and bool(touched) and set(touched) <= listed \
+            and len(parents) == 1 and self.attested(parents[0], sha)
 
     def attested(self, parent, sha):
         while (parent, sha) not in self.pushed and self.cursor is not None \
                 and self.pages < PAGES:
             self.pages += 1
-            self.cursor = self._page()
+            try:
+                self.cursor = self._page()
+            except GateError as error:
+                print(f"bot-paths: {error}; {sha[:12]} counts as stale")
+                self.cursor = None
         return (parent, sha) in self.pushed
 
     def _page(self):
