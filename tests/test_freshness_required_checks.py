@@ -33,8 +33,7 @@ def test_the_calling_step_reads_the_rules_through_the_retry_helper():
             ('.github/workflows/actionlint.yml', "Require this head to carry main's "
              'gate-defining commits', 'scripts/ci/freshness_retry.py')):
         document = yaml.load((ROOT / source).read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
-        steps = document['runs']['steps'] if step is None else next(
-            job for job in document['jobs'].values())['steps']
+        steps = (document['runs'] if step is None else document['jobs']['actionlint'])['steps']
         run = next(s['run'] for s in steps if step is None or s.get('name') == step)
         reads = [line for line in run.splitlines() if 'gh api' in line]
         assert reads and all(line.startswith(
