@@ -236,7 +236,9 @@ def run(world, monkeypatch, capsys, gh, event='push', payload=None, environ=None
         pauses.append(seconds)
         if on_pause:
             on_pause()
-    monkeypatch.setattr(sys.modules['freshness_retry'], 'time', SimpleNamespace(sleep=sleep))
+    retrying = sys.modules['freshness_retry']
+    monkeypatch.setattr(retrying, 'time', SimpleNamespace(sleep=sleep, monotonic=lambda: 0.0))
+    monkeypatch.setitem(retrying.BUDGET, 'left', 120.0)
     code = module.main(['publish_freshness.py', '--root', str(world.checkout)], gh=gh)
     captured = capsys.readouterr()
     return Result(code, captured.out.splitlines(), captured.err.splitlines(),
