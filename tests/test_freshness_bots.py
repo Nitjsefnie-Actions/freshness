@@ -41,10 +41,10 @@ def _check(monkeypatch, repo, bot_paths, pages):
         assert env['FRESHNESS_BOT_PATHS'] == '${{ inputs.bot-paths }}', action
     monkeypatch.setenv('FRESHNESS_BOT_PATHS', bot_paths)
     monkeypatch.setenv('GITHUB_REPOSITORY', 'owner/repo')
+    monkeypatch.setenv('GITHUB_EVENT_NAME', 'pull_request')
     calls = []
 
-    def gh(args, stdin=None):
-        del stdin
+    def gh(args, *_):
         calls.append(args[2])
         assert args[3:] == ['-H', 'Cache-Control: no-cache'], args
         if pages is None:
