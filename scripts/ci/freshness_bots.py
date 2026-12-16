@@ -18,7 +18,7 @@ else:
     from freshness_workflows import GateError
     from publish_github import FAILURES, NO_CACHE, REPOSITORY, ApiError, retry
 
-# shortcut: only the newest 1000 pushes are searched; raise it if a bot's commits age past them.
+# shortcut: searches the newest 1000 pushes; raise it if a bot's commits age past them.
 PAGES = 10
 NEXT = re.compile(r'<([^>]*)>;\s*rel="next"')
 
