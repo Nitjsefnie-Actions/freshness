@@ -172,6 +172,15 @@ def test_a_post_whose_answer_was_lost_is_not_posted_again(tmp, monkeypatch, caps
     assert result.out[-2].split(':')[0].endswith('success written')
 
 
+def test_a_post_whose_re_read_lists_only_another_s_check_is_posted_again(tmp, monkeypatch,
+                                                                         capsys):
+    world, sha, _ = _world(tmp)
+    others = Seq([[{'check_runs': []}], [{'check_runs': [check(30, external_id='a-uuid')]}]])
+    result, gh = _publish(world, monkeypatch, capsys, sha, [],
+                          {POST: Seq([FAIL, {}]), P.checks(sha): others})
+    assert [write[:2] for write in gh.writes()] == [POST, POST] and result.code == 0
+
+
 def test_a_post_whose_landing_cannot_be_read_is_not_posted_again(tmp, monkeypatch, capsys):
     world, sha, _ = _world(tmp)
     unread = Seq([[{'check_runs': []}], P.MISSING])

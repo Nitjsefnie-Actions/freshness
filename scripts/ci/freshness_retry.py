@@ -7,12 +7,16 @@ import sys
 import time
 
 PAUSES = (2, 4, 8)
-STATUS = re.compile(r"(?:\bHTTP|returned error:) ?(\d{3})\b")
+# Seconds a run may lose to retrying.
+BUDGET = {"left": 120.0}
+# Each pattern holds a space, which no repository name, URL or runner path does.
+STATUS = re.compile(r"(?:\bHTTP |returned error: )(\d{3})\b")
 NETWORK = re.compile(
     r"could not resolve host|no such host|name resolution|name or service not known"
-    r"|connection (?:refused|reset|timed out)|failed to connect|could(?: not|n't) connect"
-    r"|error connecting to|timed out|\btimeout\b|early eof|unexpected eof"
-    r"|hung up unexpectedly|handshake", re.IGNORECASE)
+    r"|server misbehaving|network is unreachable|connection (?:refused|reset|timed out|lost)"
+    r"|failed to connect|could(?: not|n't) connect|error connecting to|timed out| timeout\b"
+    r"|timeout exceeded|early eof|unexpected eof|\": eof|hung up unexpectedly"
+    r"|not closed cleanly|tls handshake|handshake(?:\(\))? failed", re.IGNORECASE)
 
 
 def transient(detail):
@@ -24,11 +28,16 @@ def transient(detail):
 
 def retry(attempt, what, failures):
     for pause in (*PAUSES, None):
+        start = time.monotonic()
         try:
             return attempt()
         except failures as error:
             if pause is None or not transient(str(error)):
                 raise
+            cost = time.monotonic() - start + pause
+            if cost > BUDGET["left"]:
+                raise
+            BUDGET["left"] -= cost
             print(f"{what} failed, retrying in {pause}s: {error}", file=sys.stderr)
             time.sleep(pause)
     raise AssertionError("unreachable")

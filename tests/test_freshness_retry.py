@@ -20,8 +20,9 @@ def _pausing(monkeypatch, cure=None):
         pauses.append(seconds)
         if cure:
             cure()
-    monkeypatch.setattr(_util.load(ROOT / 'scripts/ci/freshness_retry.py', 'freshness_retry'),
-                        'time', SimpleNamespace(sleep=sleep))
+    module = _util.load(ROOT / 'scripts/ci/freshness_retry.py', 'freshness_retry')
+    monkeypatch.setattr(module, 'time', SimpleNamespace(sleep=sleep, monotonic=lambda: 0.0))
+    monkeypatch.setitem(module.BUDGET, 'left', 120.0)
     return pauses
 
 
@@ -45,6 +46,14 @@ def _load(monkeypatch):
     ("Command '['gh', 'api']' timed out after 120 seconds", True),
     ('net/http: TLS handshake timeout', True),
     ('fetch-pack: unexpected disconnect while reading sideband packet\nfatal: early EOF', True),
+    ('dial tcp: lookup api.github.com on 127.0.0.53:53: server misbehaving', True),
+    ('Post "https://api.github.com/graphql": EOF', True),
+    ('dial tcp 140.82.112.6:443: connect: network is unreachable', True),
+    ('http2: client connection lost', True),
+    ('error: RPC failed; curl 92 HTTP/2 stream 5 was not closed cleanly: CANCEL (err 8)', True),
+    ('net/http: request canceled (Client.Timeout exceeded while awaiting headers)', True),
+    ("fatal: repository 'https://github.com/o/tls-handshake-timeout/' not found", False),
+    ("fatal: '/w/HTTP500-eof/missing.git' does not appear to be a git repository", False),
     ('gh: Not Found (HTTP 404)', False),
     ('gh: Validation Failed (HTTP 422) after the request timed out', False),
     ("The requested URL returned error: 403", False),
@@ -87,6 +96,17 @@ def test_a_transient_failure_stops_after_four_attempts(monkeypatch):
     with pytest.raises(OSError, match='HTTP 503'):
         module.retry(attempt, 'read x', OSError)
     assert (len(calls), pauses) == (4, [2, 4, 8])
+
+
+def test_a_run_stops_retrying_once_its_budget_is_spent(monkeypatch):
+    module, pauses = _load(monkeypatch)
+    monkeypatch.setitem(module.BUDGET, 'left', 10)
+    for calls in (3, 2, 2, 1):
+        attempt, made = _attempts([OSError('HTTP 502')] * 4)
+        with pytest.raises(OSError):
+            module.retry(attempt, 'read x', OSError)
+        assert len(made) == calls
+    assert pauses == [2, 4, 2, 2]
 
 
 def test_a_decisive_failure_or_an_uncaught_type_is_raised_at_once(monkeypatch):
@@ -150,8 +170,11 @@ def test_a_fetch_refused_once_is_retried_and_still_unshallows(tmp, monkeypatch):
 
 
 def test_a_fetch_from_no_repository_is_refused_without_a_retry(tmp, monkeypatch):
-    repo, _ = _fixture(tmp)
-    _git(repo, 'remote', 'set-url', 'origin', str(Path(tmp) / 'missing.git'))
+    # A path, as in a runner's checkout and its origin URL, naming a network fault decides nothing.
+    parent = Path(tmp) / 'tls-handshake-timeout'
+    parent.mkdir()
+    repo, _ = _fixture(parent)
+    _git(repo, 'remote', 'set-url', 'origin', str(parent / 'missing.git'))
     module = _gate()
     pauses = _pausing(monkeypatch)
     try:

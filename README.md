@@ -53,11 +53,11 @@ such limit.
 The action needs a checkout of the head (it fetches the default branch itself),
 Bash and the GitHub CLI `gh` on the runner (GitHub-hosted runners provide
 them), and a `python3` on `PATH`. Its Python uses only the standard library.
-The rules read and the fetch, like every `gh` and `git` call of the `publish`
-stage below, are retried after a transient failure (DNS, a refused or reset
+The rules read and the fetch, like every network call of the `publish` stage
+below, are retried after a transient failure (DNS, a refused or reset
 connection, a timeout, HTTP 429 or 5xx) up to three times, pausing 2, 4 and 8
-seconds; any other failure, such as another 4xx or a missing ref, is final at
-once.
+seconds, until the step has lost two minutes to failed attempts and pauses;
+any other failure, such as another 4xx or a missing ref, is final at once.
 
 | Input | Meaning |
 | --- | --- |
@@ -141,7 +141,7 @@ jobs:
 | `github-token` | Token that reads pull requests, check runs and runs, writes check runs and re-runs runs; defaults to `github.token`. |
 | `gate-paths` | Required. One entry per line, each `<dir>/**` (every path under `<dir>/`) or an exact path. Any other `*`, `?` or `[` fails the step. An exact path must name a file on the default branch. |
 | `external-id` | The `external_id` of the check runs the stage owns; defaults to `Nitjsefnie-Actions/freshness/publish`. |
-| `call-budget` | Positive integer, default `1200`. The run fails, publishing nothing, when `1 + 9 × open heads` exceeds it. |
+| `call-budget` | Positive integer, default `1200`. The run fails, publishing nothing, when `1 + 9 × open heads` exceeds it; the estimate counts no retry. |
 | `dry-run` | `true` computes and prints every verdict and writes, re-runs and summarises nothing; defaults to `false`. |
 | `check-coverage` | `true` fails the step on every workflow token that names a tracked file or directory that neither `gate-paths` nor `coverage-exempt` covers; defaults to `false`. |
 | `coverage-exempt` | Exact tokens the coverage check skips, one per line; text after `#` is a comment. |
