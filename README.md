@@ -56,8 +56,9 @@ them), and a `python3` on `PATH`. Its Python uses only the standard library.
 The rules read and the fetch, like every network call of the `publish` stage
 below, are retried after a transient failure (DNS, a refused or reset
 connection, a timeout, HTTP 429 or 5xx) up to three times, pausing 2, 4 and 8
-seconds, until the step has lost two minutes to failed attempts and pauses;
-any other failure, such as another 4xx or a missing ref, is final at once.
+seconds, until the retrying script has lost two minutes to failed attempts and
+pauses (the root action's step runs two such scripts); any other failure, such
+as another 4xx or a missing ref, is final at once.
 
 | Input | Meaning |
 | --- | --- |
