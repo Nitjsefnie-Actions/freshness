@@ -129,13 +129,14 @@ def test_an_unreadable_check_listing_skips_without_failing(tmp, monkeypatch, cap
     assert result.out[1].split(':')[0] == f'#1 {sha[:12]} failure skipped'
 
 
-def test_a_rerun_failing_twice_fails_the_run_after_its_siblings(tmp, monkeypatch, capsys):
+def test_a_rerun_failing_every_retry_fails_the_run_after_its_siblings(tmp, monkeypatch,
+                                                                      capsys):
     world, (one, two) = _world(tmp, heads=2)
-    answers = {**_stale(1, one, 7, {rerun(7): Seq([FAIL, FAIL])}), **_stale(2, two, 8)}
+    answers = {**_stale(1, one, 7, {rerun(7): FAIL}), **_stale(2, two, 8)}
     result, gh = _push(world, monkeypatch, capsys, [one, two], answers)
-    assert gh.writes() == [(*rerun(7), None), (*rerun(7), None), (*rerun(8), None)]
+    assert gh.writes() == [(*rerun(7), None)] * 4 + [(*rerun(8), None)]
     assert result.code == 1
-    assert result.err == ['gate freshness: writes failed twice: POST actions/runs/7/rerun']
+    assert result.err[-1] == 'gate freshness: writes failed: POST actions/runs/7/rerun'
 
 
 def test_a_rerun_succeeding_on_its_retry_passes(tmp, monkeypatch, capsys):
@@ -242,8 +243,8 @@ def test_a_gh_that_cannot_start_is_a_failed_write(tmp, monkeypatch, capsys):
     world, (sha,) = _world(tmp)
     result, gh = _push(world, monkeypatch, capsys, [sha],
                        _stale(1, sha, 7, {rerun(7): OSError('gh: not found')}))
-    assert len(gh.writes()) == 2 and result.code == 1
-    assert 'POST actions/runs/7/rerun failed on attempt 2: gh: not found' in result.out
+    assert len(gh.writes()) == 1 and result.code == 1 and result.pauses == []
+    assert 'POST actions/runs/7/rerun failed: gh: not found' in result.out
 
 
 @pytest.mark.parametrize('ref', [

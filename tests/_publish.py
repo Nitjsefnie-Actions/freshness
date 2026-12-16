@@ -3,8 +3,10 @@ and a `gh` double that answers only the calls a test models and records each."""
 import json
 import os
 import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import NamedTuple
 
 import _util
@@ -18,6 +20,7 @@ GATE = '.github/workflows/**\nscripts/ci/**\nsetup.cfg\n'
 EXTERNAL = 'Nitjsefnie-Actions/freshness/publish'
 DETAILS = f'https://github.com/{REPO}/actions/runs/77'
 FAIL = 'gh fails this call'
+MISSING = 'gh answers this call 404'
 
 
 class Seq(list):
@@ -65,8 +68,9 @@ class Gh:
             answer = answer.pop(0)
         if isinstance(answer, OSError):
             raise answer
-        if answer == FAIL:
-            return subprocess.CompletedProcess(args, 1, b'', b'HTTP 502: Bad Gateway')
+        if answer in (FAIL, MISSING):
+            return subprocess.CompletedProcess(args, 1, b'', b'HTTP 502: Bad Gateway'
+                                               if answer == FAIL else b'gh: Not Found (HTTP 404)')
         out = answer if isinstance(answer, bytes) else json.dumps(answer).encode()
         return subprocess.CompletedProcess(args, 0, out, b'')
 
@@ -199,9 +203,11 @@ class Result(NamedTuple):
     out: list
     err: list
     summary: 'str | None'
+    pauses: list
 
 
-def run(world, monkeypatch, capsys, gh, event='push', payload=None, environ=None, **inputs):
+def run(world, monkeypatch, capsys, gh, event='push', payload=None, environ=None, on_pause=None,
+        **inputs):
     """Drive main() in-process as publish/action.yml's step does; inputs are FRESHNESS_*."""
     event_file, summary = world.tmp / 'event.json', world.tmp / 'summary.md'
     payload = payload or push_event()
@@ -223,7 +229,15 @@ def run(world, monkeypatch, capsys, gh, event='push', payload=None, environ=None
         else:
             monkeypatch.setenv(name, value)
     capsys.readouterr()
-    code = load().main(['publish_freshness.py', '--root', str(world.checkout)], gh=gh)
+    module, pauses = load(), []
+
+    def sleep(seconds):
+        """The retry helper's pause, recorded rather than slept; on_pause cures the fault."""
+        pauses.append(seconds)
+        if on_pause:
+            on_pause()
+    monkeypatch.setattr(sys.modules['freshness_retry'], 'time', SimpleNamespace(sleep=sleep))
+    code = module.main(['publish_freshness.py', '--root', str(world.checkout)], gh=gh)
     captured = capsys.readouterr()
     return Result(code, captured.out.splitlines(), captured.err.splitlines(),
-                  summary.read_text(encoding='utf-8') if summary.exists() else None)
+                  summary.read_text(encoding='utf-8') if summary.exists() else None, pauses)

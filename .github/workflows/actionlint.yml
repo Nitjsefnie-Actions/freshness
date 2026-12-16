@@ -123,7 +123,7 @@ jobs:
             .github/ci-thresholds.json
             .github/test-times.json
         run: |
-          FRESHNESS_REQUIRED_CHECKS=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context')
+          FRESHNESS_REQUIRED_CHECKS=$(python3 scripts/ci/freshness_retry.py gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context')
           export FRESHNESS_REQUIRED_CHECKS
           python3 scripts/ci/gate_base_freshness.py
 

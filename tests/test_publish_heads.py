@@ -11,9 +11,11 @@ import pytest
 
 import _publish as P
 import _util
-from _publish import FAIL, Gh, Seq, World, git, run
+from _publish import FAIL, MISSING, Gh, Seq, World, git, run
 
 POST = ('POST', f'repos/{P.REPO}/check-runs')
+# A port nothing listens on: git's fetch over it is refused at once, a transient fault.
+REFUSED = 'http://127.0.0.1:1/'
 
 
 def _event(sha, answers=None, number=5, repo=P.REPO, ref='feat'):
@@ -137,17 +139,37 @@ def test_an_unreadable_snapshot_fetch_publishes_nothing(tmp, monkeypatch, capsys
     git(world.checkout, 'remote', 'set-url', 'origin', str(world.tmp / 'missing.git'))
     result = run(world, monkeypatch, capsys, Gh({}))
     assert result.code == 1 and result.err[0].startswith('gate freshness: cannot fetch origin/main')
+    assert result.pauses == []
+
+
+def test_a_snapshot_fetch_refused_once_is_retried(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    world.clone_checkout()
+    git(world.checkout, 'remote', 'set-url', 'origin', REFUSED + 'origin.git')
+    result = run(world, monkeypatch, capsys, Gh({P.pulls(): [[]]}), on_pause=lambda: git(
+        world.checkout, 'remote', 'set-url', 'origin', world.origin.as_uri()))
+    assert (result.code, result.pauses) == (0, [2]), result
+    assert result.err[0].startswith('fetch origin/main failed, retrying in 2s: ')
 
 
 def test_an_unreadable_or_malformed_pull_list_publishes_nothing(tmp, monkeypatch, capsys):
     world = World(tmp)
     world.clone_checkout()
-    for answer, cause in ((FAIL, 'HTTP 502: Bad Gateway'),
-                          ([{'number': 1}], 'is not a list of objects')):
+    for answer, cause, calls in ((FAIL, 'HTTP 502: Bad Gateway', 4),
+                                 (MISSING, 'gh: Not Found (HTTP 404)', 1),
+                                 ([{'number': 1}], 'is not a list of objects', 1)):
         gh = Gh({P.pulls(): answer})
         result = run(world, monkeypatch, capsys, gh)
-        assert result.code == 1 and len(gh.calls) == 1 and result.summary is None
-        assert result.err[0].startswith('gate freshness: ') and result.err[0].endswith(cause)
+        assert result.code == 1 and len(gh.calls) == calls and result.summary is None
+        assert result.err[-1].startswith('gate freshness: ') and result.err[-1].endswith(cause)
+
+
+def test_a_pull_list_read_failing_transiently_is_retried(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    world.clone_checkout()
+    gh = Gh({P.pulls(): Seq([FAIL, FAIL, [[]]])})
+    result = run(world, monkeypatch, capsys, gh)
+    assert (result.code, len(gh.calls), result.pauses) == (0, 3, [2, 4])
 
 
 def test_a_same_repository_head_is_fetched_from_origin(tmp, monkeypatch, capsys):
@@ -171,11 +193,30 @@ def test_a_fork_head_is_fetched_from_its_github_url(tmp, monkeypatch, capsys):
     assert not _missing(world.checkout, sha)
 
 
+def test_a_fork_head_fetch_refused_once_is_retried(tmp, monkeypatch, capsys):
+    world = World(tmp)
+    world.fork()
+    sha = world.commit('topic', 'fork work', {'src.py': '1\n'}, remote='fork')
+    checkout = world.clone_checkout()
+    forks = f'url.{(world.tmp / "forks").as_uri()}/.insteadOf'
+    git(checkout, 'config', '--unset', forks)
+    git(checkout, 'config', f'url.{REFUSED}.insteadOf', 'https://github.com/')
+
+    def cure():
+        git(checkout, 'config', '--unset', f'url.{REFUSED}.insteadOf')
+        git(checkout, 'config', forks, 'https://github.com/')
+    gh, payload = _event(sha, repo=P.FORK, ref='topic')
+    result = run(world, monkeypatch, capsys, gh, event='pull_request_target', payload=payload,
+                 on_pause=cure)
+    assert (result.code, result.pauses) == (0, [2]), result
+    assert gh.writes()[0][2]['conclusion'] == 'success' and not _missing(checkout, sha)
+
+
 def test_a_failed_head_fetch_compares_unreadable(tmp, monkeypatch, capsys):
     world = World(tmp)
     world.clone_checkout()
     result, body = _posted(world, monkeypatch, capsys, GOOD, repo=P.FORK)
-    assert result.code == 1
+    assert result.code == 1 and result.pauses == []
     assert 'fetching https://github.com/someone/fork heads failed; they will compare ' \
            'unreadable' in result.out
     assert body['conclusion'] == 'failure'
