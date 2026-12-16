@@ -51,7 +51,7 @@ class Bots:
         parents, _, author = self.git("show", "-s", "--format=%P%x00%ae", sha,
                                       what=f"read commit {sha}").strip().partition("\0")
         listed, parents = self.bots.get(author), parents.split()
-        return listed is not None and bool(touched) and set(touched) <= listed \
+        return listed is not None and set(touched) <= listed \
             and len(parents) == 1 and self.attested(parents[0], sha)
 
     def attested(self, parent, sha):

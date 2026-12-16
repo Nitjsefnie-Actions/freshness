@@ -69,8 +69,8 @@ as another 4xx or a missing ref, is final at once.
 ### Exempting a bot's data commits
 
 `bot-paths`, an input of both actions, exempts a default-branch commit with
-one parent whose git author email has entries when it touches a gate path,
-every gate path it touches is listed for that email, and GitHub's [repository
+one parent whose git author email has entries when every gate path it touches
+is listed for that email and GitHub's [repository
 activity](https://docs.github.com/rest/repos/repos#list-repository-activities)
 holds a `push` that moved the default branch from that parent to the commit.
 A git author is free text, so the email only selects the commit; the activity
