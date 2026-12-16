@@ -109,8 +109,8 @@ def _command(tmp, failures, stderr):
         'n = int(counter.read_text()) if counter.exists() else 0\n'
         'counter.write_text(str(n + 1))\n'
         f'if n < {failures}:\n'
-        f'    sys.stderr.write({stderr!r})\n    sys.exit(1)\n'
-        'print("actionlint")\n', encoding='utf-8')
+        f'    sys.stderr.buffer.write({stderr.encode()!r})\n    sys.exit(1)\n'
+        'sys.stdout.buffer.write(b"actionlint\\n")\n', encoding='utf-8')
     return [sys.executable, str(script)], counter
 
 
