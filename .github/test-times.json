@@ -16,6 +16,9 @@
       "tests/test_freshness_required_checks.py": [
         1.1
       ],
+      "tests/test_freshness_retry.py": [
+        1.46
+      ],
       "tests/test_gate_base_freshness.py": [
         17.12,
         12.45,
@@ -62,6 +65,9 @@
       "tests/test_freshness_required_checks.py": [
         1.12
       ],
+      "tests/test_freshness_retry.py": [
+        1.94
+      ],
       "tests/test_gate_base_freshness.py": [
         12.21,
         17.44,
@@ -103,6 +109,9 @@
       ],
       "tests/test_freshness_required_checks.py": [
         1.02
+      ],
+      "tests/test_freshness_retry.py": [
+        1.46
       ],
       "tests/test_gate_base_freshness.py": [
         6.91,
@@ -148,6 +157,9 @@
       "tests/test_freshness_required_checks.py": [
         0.63
       ],
+      "tests/test_freshness_retry.py": [
+        1.25
+      ],
       "tests/test_gate_base_freshness.py": [
         5.5,
         3.99,
@@ -191,6 +203,9 @@
       ],
       "tests/test_freshness_required_checks.py": [
         1.69
+      ],
+      "tests/test_freshness_retry.py": [
+        6.14
       ],
       "tests/test_gate_base_freshness.py": [
         32.06,
@@ -236,7 +251,11 @@
         18.89
       ],
       "tests/test_freshness_required_checks.py": [
-        2.09
+        2.09,
+        0.76
+      ],
+      "tests/test_freshness_retry.py": [
+        5.57
       ],
       "tests/test_gate_base_freshness.py": [
         38.95,
@@ -245,7 +264,8 @@
       ],
       "tests/test_publish_event.py": [
         98.0,
-        65.81
+        65.81,
+        131.05
       ],
       "tests/test_publish_heads.py": [
         109.45,
@@ -264,7 +284,8 @@
         8.62,
         10.99,
         0.39,
-        29.98
+        29.98,
+        52.02
       ]
     }
   }
