@@ -155,6 +155,15 @@ def test_an_estimate_at_the_budget_runs(tmp, monkeypatch, capsys):
     assert result.code == 0 and len(gh.calls) == 3
 
 
+def test_bot_paths_add_the_activity_pages_to_the_estimate(tmp, monkeypatch, capsys):
+    world, gh = _heads(tmp, 1, malformed=1)
+    result = run(world, monkeypatch, capsys, gh, call_budget='28',
+                 bot_paths='bot@example.com setup.cfg')
+    assert result.code == 1 and len(gh.calls) == 1
+    assert result.err == ['gate freshness: refusing to run -- 29 estimated calls exceed the '
+                          'budget of 28; publishing nothing']
+
+
 def test_the_default_budget_holds_133_heads_and_refuses_134(tmp, monkeypatch, capsys):
     world, gh = _heads(tmp, 0, malformed=134)
     result = run(world, monkeypatch, capsys, gh)
@@ -246,7 +255,7 @@ def test_the_script_imports_nothing_beside_its_caller(tmp):
     poison = tmp / 'poison'
     poison.mkdir()
     for name in ('json', 're', 'publish_git', 'publish_github', 'gate_base_freshness',
-                 'freshness_retry'):
+                 'freshness_retry', 'freshness_bots'):
         (poison / f'{name}.py').write_text(
             f'open({str(tmp / "imported")!r}, "w").write("{name}")\n', encoding='utf-8')
     environment = {name: value for name, value in os.environ.items()

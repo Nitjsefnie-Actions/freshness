@@ -22,6 +22,7 @@ values from GITHUB_EVENT_PATH alone.
 
     scripts/ci/publish_freshness.py [--root DIR]
 """
+import functools
 import json
 import os
 import re
@@ -33,16 +34,19 @@ from typing import NamedTuple
 if __package__:
     # pylint: disable-next=relative-beyond-top-level
     from .publish_git import (GateError, GatePaths, Verdict, blob, fetch_heads, fetch_snapshot,
-                              ordering, parse_gate_paths, uncovered, verdict)
+                              git, ordering, parse_gate_paths, uncovered, verdict)
     # pylint: disable-next=relative-beyond-top-level
     from .publish_github import (NAME, RETIRED, ApiError, GitHub, commit_sha, pull_number,
                                  repository_name, run_gh)
+    # pylint: disable-next=relative-beyond-top-level
+    from .freshness_bots import PAGES, Bots, parse_bots
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from publish_git import (GateError, GatePaths, Verdict, blob, fetch_heads, fetch_snapshot,
-                             ordering, parse_gate_paths, uncovered, verdict)
+                             git, ordering, parse_gate_paths, uncovered, verdict)
     from publish_github import (NAME, RETIRED, ApiError, GitHub, commit_sha, pull_number,
                                 repository_name, run_gh)
+    from freshness_bots import PAGES, Bots, parse_bots
 
 EXTERNAL_ID = "Nitjsefnie-Actions/freshness/publish"
 # The PR list, then per head three revalidations, the check listing, the runs
@@ -140,6 +144,7 @@ class Stage(NamedTuple):
     workflow: str
     all_heads: bool
     redefined: bool
+    bots: Bots
 
     def moved(self, head):
         if self.api.head_sha(head.number) == head.sha:
@@ -152,7 +157,8 @@ class Stage(NamedTuple):
         try:
             if self.moved(head):
                 return Outcome(head, "moved", None)
-            found = verdict(self.root, self.gate, self.default, self.snapshot, head.sha)
+            found = verdict(self.root, self.gate, self.default, self.snapshot, head.sha,
+                            self.bots.exempt)
             if self.redefined:
                 found = Verdict("failure", f"Gate definition changed: {self.workflow} differs "
                                 f"from {self.default} {self.snapshot[:12]}",
@@ -257,6 +263,7 @@ def report(outcomes, listed, gate, default, summary_path):
 
 def publish(root, env, gh):
     gate = parse_gate_paths(env.get("FRESHNESS_GATE_PATHS", ""))
+    bots = parse_bots(env.get("FRESHNESS_BOT_PATHS", ""))
     budget = env.get("FRESHNESS_CALL_BUDGET", "1200")
     if not re.fullmatch(r"[1-9][0-9]*", budget):
         raise GateError(f"call-budget {budget!r} is not a positive integer")
@@ -288,14 +295,16 @@ def publish(root, env, gh):
             heads.append(parse_head(pull))
         except ApiError as error:
             print(f"dropping open pull request {pull.get('number')!r}: {error}")
-    if 1 + listed * CALLS_PER_HEAD > int(budget):
-        raise GateError(f"refusing to run -- {1 + listed * CALLS_PER_HEAD} estimated calls "
+    estimate = 1 + listed * CALLS_PER_HEAD + (PAGES if bots else 0)
+    if estimate > int(budget):
+        raise GateError(f"refusing to run -- {estimate} estimated calls "
                         f"exceed the budget of {budget}; publishing nothing")
     fetch_heads(root, heads, repository)
     details = (f"{env.get('GITHUB_SERVER_URL', 'https://github.com')}/{repository}"
                f"/actions/runs/{env.get('GITHUB_RUN_ID', '')}")
     stage = Stage(root, api, gate, default, snapshot, external_id, details, workflow,
-                  event_head is None, redefined)
+                  event_head is None, redefined,
+                  Bots(bots, repository, default, gh, functools.partial(git, root)))
     outcomes = [stage.publish(head) for head in heads]
     report(outcomes, listed, gate, default,
            None if dry_run else env.get("GITHUB_STEP_SUMMARY"))

@@ -50,7 +50,7 @@ class Gh:
                 method = rest.pop(0)
             elif arg == '--input' and rest.pop(0) == '-':
                 flags.add(arg)
-            elif arg in ('--paginate', '--slurp'):
+            elif arg in ('--paginate', '--slurp', '-i'):
                 flags.add(arg)
             elif endpoint is None and not arg.startswith('-'):
                 endpoint = arg

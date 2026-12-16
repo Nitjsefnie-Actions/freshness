@@ -22,7 +22,7 @@ else:
     from freshness_retry import retry
 
 __all__ = ("GateError", "GatePaths", "Verdict", "parse_gate_paths", "uncovered",
-           "fetch_snapshot", "fetch_heads", "verdict", "stale_summary", "ordering", "blob")
+           "fetch_snapshot", "fetch_heads", "verdict", "stale_summary", "ordering", "blob", "git")
 
 WORKFLOW_DIR = ".github/workflows"
 # GitHub's output.summary limit, in characters (docs.github.com/en/rest/checks/runs).
@@ -125,7 +125,7 @@ def _fetch_heads(root, remote, shas):
                         or f"git exited {done.returncode}")
 
 
-def verdict(root, gate, default, snapshot, head):
+def verdict(root, gate, default, snapshot, head, exempt=lambda sha, paths: False):
     stamp = f"{default} {snapshot}"
     # -z and \x01 keep an odd path one path; --no-renames lists a rename's old path.
     done = _run(root, "log", "-m", "-z", "--no-renames", "--name-only", "--format=%x01%H",
@@ -142,6 +142,7 @@ def verdict(root, gate, default, snapshot, head):
         for path in names.removeprefix("\n").split("\0"):
             if path and gate.matches(path) and path not in hits.get(sha, ()):
                 hits.setdefault(sha, []).append(path)
+    hits = {sha: paths for sha, paths in hits.items() if not exempt(sha, paths)}
     if not hits:
         return Verdict("success", f"Fresh against {default} {snapshot[:12]}",
                        f"No commit on {default} that this head lacks touches a gate path.\n"

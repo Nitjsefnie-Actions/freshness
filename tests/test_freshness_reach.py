@@ -291,8 +291,8 @@ PINNED = [
     '.pylintrc', 'LICENSE', 'README.md', 'SECURITY.md', 'action.yml', 'publish/action.yml',
     'pyright-baseline.json', 'pyrightconfig.json', 'requirements-actionlint.txt',
     'requirements-lint.txt', 'requirements-pip-audit.txt', 'requirements-test.txt',
-    'requirements-zizmor.txt', 'scripts/ci/freshness_reach.py', 'scripts/ci/freshness_retry.py',
-    'scripts/ci/freshness_workflows.py',
+    'requirements-zizmor.txt', 'scripts/ci/freshness_bots.py', 'scripts/ci/freshness_reach.py',
+    'scripts/ci/freshness_retry.py', 'scripts/ci/freshness_workflows.py',
     'scripts/ci/gate_base_freshness.py', 'scripts/ci/publish_freshness.py',
     'scripts/ci/publish_git.py', 'scripts/ci/publish_github.py', 'setup.cfg',
 ]
