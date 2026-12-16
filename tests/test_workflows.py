@@ -158,7 +158,8 @@ def test_the_freshness_files_are_shipped():
         'action.yml', 'SECURITY.md', '.github/workflows/actionlint.yml',
         '.github/workflows/pr-gate.yml', '.gitleaks.toml', 'requirements-actionlint.txt',
         'scripts/ci/gate_base_freshness.py', 'scripts/ci/freshness_reach.py',
-        'scripts/ci/freshness_workflows.py', 'tests/test_gate_base_freshness.py',
+        'scripts/ci/freshness_workflows.py', 'scripts/ci/freshness_retry.py',
+        'tests/test_gate_base_freshness.py',
         'tests/test_freshness_reach.py', 'tests/test_freshness_required_checks.py']
     ignore = (ROOT / '.gitignore').read_text(encoding='utf-8').splitlines()
     assert ignore[0] == '*'

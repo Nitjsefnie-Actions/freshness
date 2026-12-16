@@ -171,11 +171,14 @@ class Stage(NamedTuple):
     def event(self, head, found):
         return self.carry(head, found, self.api.checks(head.sha), defer=True)
 
+    def owned(self, checks):
+        return sorted((check for check in checks if check["status"] == "completed"
+                       and check.get("external_id") == self.external_id),
+                      key=lambda check: check["id"])
+
     def carry(self, head, found, checks, defer):
         """Rule 7's write; defer leaves a head with a job check of the name to that job."""
-        owned = sorted((check for check in checks if check["status"] == "completed"
-                        and check.get("external_id") == self.external_id),
-                       key=lambda check: check["id"])
+        owned = self.owned(checks)
         body = {"name": NAME, "status": "completed", "conclusion": found.conclusion,
                 "details_url": self.details_url, "external_id": self.external_id,
                 "output": {"title": found.title, "summary": found.summary}}
@@ -184,7 +187,8 @@ class Stage(NamedTuple):
                 return "moved"
             if defer and checks:
                 return "needs-run"
-            written = self.api.write("POST", "check-runs", {**body, "head_sha": head.sha})
+            written = self.api.write("POST", "check-runs", {**body, "head_sha": head.sha},
+                                     landed=lambda: bool(self.owned(self.api.checks(head.sha))))
             return "written" if written else "write-failed"
         carrier = owned[-1]
         stamp = stamp_of(carrier, self.default)
@@ -296,7 +300,7 @@ def publish(root, env, gh):
     report(outcomes, listed, gate, default,
            None if dry_run else env.get("GITHUB_STEP_SUMMARY"))
     if api.failed:
-        print(f"gate freshness: writes failed twice: {', '.join(api.failed)}", file=sys.stderr)
+        print(f"gate freshness: writes failed: {', '.join(api.failed)}", file=sys.stderr)
         return 1
     own = outcomes[0] if event_head else None
     return int(own is not None and own.kind != "moved"

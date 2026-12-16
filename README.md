@@ -53,6 +53,11 @@ such limit.
 The action needs a checkout of the head (it fetches the default branch itself),
 Bash and the GitHub CLI `gh` on the runner (GitHub-hosted runners provide
 them), and a `python3` on `PATH`. Its Python uses only the standard library.
+The rules read and the fetch, like every `gh` and `git` call of the `publish`
+stage below, are retried after a transient failure (DNS, a refused or reset
+connection, a timeout, HTTP 429 or 5xx) up to three times, pausing 2, 4 and 8
+seconds; any other failure, such as another 4xx or a missing ref, is final at
+once.
 
 | Input | Meaning |
 | --- | --- |
@@ -84,8 +89,9 @@ green. On `pull_request_target` it creates a check run only when the head has
 no `gate freshness` check at all. When git cannot order that check's stamp
 against this run's default-branch commit, or a GitHub API read fails, it
 writes nothing: the event run fails, and a push run skips that head, though
-an unreadable open pull-request list fails it. A write that fails twice fails
-the job in either event. When the head moves
+an unreadable open pull-request list fails it. A write that still fails after
+its retries fails the job in either event; a check-run creation is retried
+only after a re-read finds no check run it created. When the head moves
 while the stage works, it writes nothing and the job passes. Every other event
 or branch fails the job and publishes nothing. A head is stale when the
 default branch holds a commit the head lacks that changes a `gate-paths` path.

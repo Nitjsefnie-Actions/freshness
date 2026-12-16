@@ -13,10 +13,13 @@ from typing import NamedTuple
 
 if __package__:
     # pylint: disable-next=relative-beyond-top-level
-    from .gate_base_freshness import GateError, git
+    from .gate_base_freshness import GateError, fetch_branch, git
+    # pylint: disable-next=relative-beyond-top-level
+    from .freshness_retry import retry
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from gate_base_freshness import GateError, git
+    from gate_base_freshness import GateError, fetch_branch, git
+    from freshness_retry import retry
 
 __all__ = ("GateError", "GatePaths", "Verdict", "parse_gate_paths", "uncovered",
            "fetch_snapshot", "fetch_heads", "verdict", "stale_summary", "ordering", "blob")
@@ -70,12 +73,7 @@ def _run(root, *arguments, env=None):
 
 def fetch_snapshot(root, default, gate):
     """(snapshot sha, tracked paths) of the default branch as origin holds it now."""
-    arguments = ["fetch", "--no-tags", "--quiet"]
-    if git(root, "rev-parse", "--is-shallow-repository",
-           what="ask whether the checkout is shallow").strip() == "true":
-        arguments.append("--unshallow")
-    git(root, *arguments, "origin", f"+refs/heads/{default}:refs/remotes/origin/{default}",
-        what=f"fetch origin/{default}")
+    fetch_branch(root, default)
     snapshot = git(root, "rev-parse", "--verify", f"refs/remotes/origin/{default}^{{commit}}",
                    what=f"resolve origin/{default}").strip()
     tree = set(git(root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", snapshot,
@@ -111,11 +109,20 @@ def fetch_heads(root, heads, repository):
             remote = "origin" if head.repo == repository else f"https://github.com/{head.repo}"
             remotes.setdefault(remote, []).append(head.sha)
     for remote, shas in remotes.items():
-        done = _run(root, "fetch", "--no-tags", "--quiet", remote, *shas,
-                    env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
-        if done.returncode:
+        try:
+            retry(lambda remote=remote, shas=shas: _fetch_heads(root, remote, shas),
+                  f"fetch {remote} heads", GateError)
+        except GateError as error:
             print(f"fetching {remote} heads failed; they will compare unreadable")
-            print(f"  {done.stderr.decode('utf-8', 'replace').strip()}")
+            print(f"  {error}")
+
+
+def _fetch_heads(root, remote, shas):
+    done = _run(root, "fetch", "--no-tags", "--quiet", remote, *shas,
+                env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    if done.returncode:
+        raise GateError(done.stderr.decode("utf-8", "replace").strip()
+                        or f"git exited {done.returncode}")
 
 
 def verdict(root, gate, default, snapshot, head):

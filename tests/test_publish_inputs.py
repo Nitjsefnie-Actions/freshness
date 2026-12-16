@@ -245,7 +245,8 @@ def test_the_action_step_takes_event_values_through_env_only():
 def test_the_script_imports_nothing_beside_its_caller(tmp):
     poison = tmp / 'poison'
     poison.mkdir()
-    for name in ('json', 're', 'publish_git', 'publish_github', 'gate_base_freshness'):
+    for name in ('json', 're', 'publish_git', 'publish_github', 'gate_base_freshness',
+                 'freshness_retry'):
         (poison / f'{name}.py').write_text(
             f'open({str(tmp / "imported")!r}, "w").write("{name}")\n', encoding='utf-8')
     environment = {name: value for name, value in os.environ.items()
@@ -276,8 +277,8 @@ def test_a_failed_pull_list_read_names_its_endpoint(tmp, monkeypatch, capsys):
     world = World(tmp)
     world.clone_checkout()
     result = run(world, monkeypatch, capsys, Gh({P.pulls(): FAIL}))
-    assert result.err == ['gate freshness: cannot read pulls?state=open&base=main&per_page=100: '
-                          'HTTP 502: Bad Gateway']
+    assert result.err[-1] == ('gate freshness: cannot read pulls?state=open&base=main&per_page=100:'
+                              ' HTTP 502: Bad Gateway')
 
 
 def test_an_unknown_argument_prints_the_usage(capsys):

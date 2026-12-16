@@ -95,14 +95,17 @@ if __package__:
         LOCAL, candidates, reached_jobs, required_jobs, resolve, script_reach)
     # pylint: disable-next=relative-beyond-top-level
     from .freshness_workflows import GateError, WorkflowError, workflow_jobs
+    # pylint: disable-next=relative-beyond-top-level
+    from .freshness_retry import retry
 else:
     # Loaded by path, by the action and the suite alike: its modules sit beside it.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from freshness_reach import (
         LOCAL, candidates, reached_jobs, required_jobs, resolve, script_reach)
     from freshness_workflows import GateError, WorkflowError, workflow_jobs
+    from freshness_retry import retry
 
-__all__ = ("GateError", "WorkflowError", "gate_paths", "check", "main")
+__all__ = ("GateError", "WorkflowError", "gate_paths", "fetch_branch", "check", "main")
 
 # main's ruleset's required contexts, one per line, as the check runs publishing them are named.
 REQUIRED_CHECKS = tuple(dict.fromkeys(
@@ -239,12 +242,22 @@ def fetch_base(root):
     against it — naming commits whose content is sitting in the checkout. That
     is a red nobody can satisfy by rebasing.
     """
+    fetch_branch(root, BASE_BRANCH)
+
+
+def fetch_branch(root, branch):
+    """Fetch origin's branch, deepening a shallow checkout; a transient failure is retried."""
+    retry(lambda: _fetch(root, branch), f"fetch origin/{branch}", GateError)
+
+
+def _fetch(root, branch):
+    """One attempt, asking afresh whether the checkout is shallow."""
     arguments = ["fetch", "--no-tags", "--quiet"]
     if git(root, "rev-parse", "--is-shallow-repository",
            what="ask whether the checkout is shallow").strip() == "true":
         arguments.append("--unshallow")
-    arguments += ["origin", f"+refs/heads/{BASE_BRANCH}:refs/remotes/origin/{BASE_BRANCH}"]
-    git(root, *arguments, what=f"fetch origin/{BASE_BRANCH}")
+    git(root, *arguments, "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}",
+        what=f"fetch origin/{branch}")
 
 
 def stale_commits(root, head, base, paths):

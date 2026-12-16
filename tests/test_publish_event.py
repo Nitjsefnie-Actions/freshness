@@ -140,14 +140,16 @@ def test_a_malformed_listing_is_refused_before_any_write(tmp, monkeypatch, capsy
     assert result.out[0].startswith('pull request 5: ') and result.out[0].endswith(cause)
 
 
-def test_a_rename_failing_twice_still_counts_the_verdict_written(tmp, monkeypatch, capsys):
+def test_a_rename_failing_every_retry_still_counts_the_verdict_written(tmp, monkeypatch,
+                                                                       capsys):
     world, sha, _ = _world(tmp)
     result, gh = _publish(world, monkeypatch, capsys, sha, [check(10), check(20)],
-                          {patch(20): {}, patch(10): Seq([FAIL, FAIL])})
-    assert [write[:2] for write in gh.writes()] == [patch(20), patch(10), patch(10)]
+                          {patch(20): {}, patch(10): FAIL})
+    assert [write[:2] for write in gh.writes()] == [patch(20)] + [patch(10)] * 4
+    assert result.pauses == [2, 4, 8]
     assert result.out[-1].startswith('gate freshness: written 1, reran 0, kept 0;')
     assert result.code == 1
-    assert result.err == ['gate freshness: writes failed twice: PATCH check-runs/10']
+    assert result.err[-1] == 'gate freshness: writes failed: PATCH check-runs/10'
 
 
 def test_a_write_succeeding_on_its_retry_passes(tmp, monkeypatch, capsys):
@@ -155,16 +157,45 @@ def test_a_write_succeeding_on_its_retry_passes(tmp, monkeypatch, capsys):
     result, gh = _publish(world, monkeypatch, capsys, sha, [], {POST: Seq([FAIL, {}])})
     body = {**_body(snapshot), 'head_sha': sha}
     assert gh.writes() == [(*POST, body), (*POST, body)] and result.code == 0
-    assert 'POST check-runs failed on attempt 1: HTTP 502: Bad Gateway' in result.out
+    # The retry re-read the head's checks and found none of its own before posting again.
+    assert [call.endpoint for call in gh.calls].count(P.checks(sha)[1]) == 2
+    assert result.pauses == [2]
+    assert 'POST check-runs failed, retrying in 2s: HTTP 502: Bad Gateway' in result.err
 
 
-def test_a_post_failing_twice_fails_the_step(tmp, monkeypatch, capsys):
+def test_a_post_whose_answer_was_lost_is_not_posted_again(tmp, monkeypatch, capsys):
     world, sha, _ = _world(tmp)
-    result, gh = _publish(world, monkeypatch, capsys, sha, [], {POST: Seq([FAIL, FAIL])})
-    assert len(gh.writes()) == 2 and result.code == 1
-    assert 'POST check-runs failed on attempt 2: HTTP 502: Bad Gateway' in result.out
+    landed = Seq([[{'check_runs': []}], [{'check_runs': [check(30)]}]])
+    result, gh = _publish(world, monkeypatch, capsys, sha, [],
+                          {POST: Seq([FAIL]), P.checks(sha): landed})
+    assert [write[:2] for write in gh.writes()] == [POST] and result.code == 0
+    assert result.out[-2].split(':')[0].endswith('success written')
+
+
+def test_a_post_whose_landing_cannot_be_read_is_not_posted_again(tmp, monkeypatch, capsys):
+    world, sha, _ = _world(tmp)
+    unread = Seq([[{'check_runs': []}], P.MISSING])
+    result, gh = _publish(world, monkeypatch, capsys, sha, [],
+                          {POST: Seq([FAIL]), P.checks(sha): unread})
+    assert [write[:2] for write in gh.writes()] == [POST] and result.code == 1
+    assert result.err[-1] == 'gate freshness: writes failed: POST check-runs'
+
+
+def test_a_post_failing_every_retry_fails_the_step(tmp, monkeypatch, capsys):
+    world, sha, _ = _world(tmp)
+    result, gh = _publish(world, monkeypatch, capsys, sha, [], {POST: FAIL})
+    assert len(gh.writes()) == 4 and result.code == 1 and result.pauses == [2, 4, 8]
+    assert 'POST check-runs failed: HTTP 502: Bad Gateway' in result.out
     assert result.out[-2].split(':')[0].endswith('success write-failed')
-    assert result.err == ['gate freshness: writes failed twice: POST check-runs']
+    assert result.err[-1] == 'gate freshness: writes failed: POST check-runs'
+
+
+def test_a_decisive_write_failure_is_not_retried(tmp, monkeypatch, capsys):
+    world, sha, _ = _world(tmp)
+    result, gh = _publish(world, monkeypatch, capsys, sha, [], {POST: P.MISSING})
+    assert len(gh.writes()) == 1 and result.code == 1 and result.pauses == []
+    assert 'POST check-runs failed: gh: Not Found (HTTP 404)' in result.out
+    assert result.err == ['gate freshness: writes failed: POST check-runs']
 
 
 def test_dry_run_counts_no_write(tmp, monkeypatch, capsys):

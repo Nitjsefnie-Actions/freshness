@@ -1,11 +1,21 @@
 """The publish stage's GitHub half. Every call is `gh api`: each read carries
-Cache-Control: no-cache, each list is paginated, and each write is retried once.
+Cache-Control: no-cache, each list is paginated, and a call failing transiently
+is retried (freshness_retry.py).
 """
 import json
 import re
 import subprocess
+import sys
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import quote
+
+if __package__:
+    # pylint: disable-next=relative-beyond-top-level
+    from .freshness_retry import retry
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from freshness_retry import retry
 
 NAME = "gate freshness"
 RETIRED = "superseded gate freshness"
@@ -18,6 +28,9 @@ REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 
 class ApiError(Exception):
     """A GitHub read that could not be made or did not have the documented shape."""
+
+
+FAILURES = (OSError, ValueError, subprocess.SubprocessError, ApiError)
 
 
 def run_gh(args, stdin=None):
@@ -60,31 +73,43 @@ class GitHub:
     def read(self, endpoint, *, listing=False):
         args = ["api", f"repos/{self.repository}/{endpoint}", "-H", NO_CACHE]
         args += ["--paginate", "--slurp"] if listing else []
-        try:
+
+        def attempt():
             done = self.gh(args)
             if done.returncode:
                 raise ApiError(done.stderr.decode("utf-8", "replace").strip()
                                or f"gh exited {done.returncode}")
             return json.loads(done.stdout)
-        except (OSError, ValueError, subprocess.SubprocessError, ApiError) as error:
+        try:
+            return retry(attempt, f"read {endpoint}", FAILURES)
+        except FAILURES as error:
             raise ApiError(f"cannot read {endpoint}: {error}") from error
 
-    def write(self, method, endpoint, body=None):
-        """True once the write lands; False after two failures, which fail the run at its end."""
+    def write(self, method, endpoint, body=None, landed=None):
+        """True once the write lands; False when it fails, which fails the run at its end.
+
+        Before each retry, landed() says whether a write whose answer was lost landed.
+        """
         args = ["api", "-X", method, f"repos/{self.repository}/{endpoint}"]
         args += [] if body is None else ["--input", "-"]
         if self.dry_run:
             print(f"dry run: would {method} {endpoint}")
             return True
-        for attempt in (1, 2):
-            try:
-                done = self.gh(args, None if body is None else json.dumps(body).encode())
-                if not done.returncode:
-                    return True
-                detail = done.stderr.decode("utf-8", "replace").strip()
-            except (OSError, subprocess.SubprocessError) as error:
-                detail = str(error)
-            print(f"{method} {endpoint} failed on attempt {attempt}: {detail}")
+        retrying = []
+
+        def attempt():
+            if retrying and landed is not None and landed():
+                return
+            retrying.append(True)
+            done = self.gh(args, None if body is None else json.dumps(body).encode())
+            if done.returncode:
+                raise ApiError(done.stderr.decode("utf-8", "replace").strip()
+                               or f"gh exited {done.returncode}")
+        try:
+            retry(attempt, f"{method} {endpoint}", FAILURES)
+            return True
+        except FAILURES as error:
+            print(f"{method} {endpoint} failed: {error}")
         self.failed.append(f"{method} {endpoint}")
         return False
 
