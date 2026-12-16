@@ -82,7 +82,7 @@ def test_any_other_commit_still_stales_the_head(tmp, monkeypatch, email, files, 
     parent, sha = _push_as(tmp, origin, email, files)
     pages = [([{'activity_type': activity, 'before': before or parent, 'after': sha}], None)]
     if activity == 'paged':
-        pages = [([], str(page + 1)) for page in range(sys.modules['freshness_bots'].PAGES + 1)]
+        pages = [([], str(n + 1)) for n in range(sys.modules[_load().Bots.__module__].PAGES + 1)]
     code, out, calls = _check(monkeypatch, repo, bot_paths,
                               None if activity == 'unreadable' else pages)
     assert code == 1 and 'Exempt' not in out, out
