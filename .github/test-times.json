@@ -9,7 +9,8 @@
         18.98
       ],
       "tests/test_freshness_bots.py": [
-        10.23
+        10.23,
+        13.79
       ],
       "tests/test_freshness_reach.py": [
         3.43,
@@ -111,7 +112,8 @@
     "ubuntu-latest / Python 3.14": {
       "tests/test_conftest.py": [
         14.91,
-        10.0
+        10.0,
+        6.83
       ],
       "tests/test_freshness_bots.py": [
         1.91
@@ -188,7 +190,8 @@
       ],
       "tests/test_publish_heads.py": [
         6.97,
-        3.9
+        3.9,
+        8.8
       ],
       "tests/test_publish_inputs.py": [
         7.3,
@@ -304,7 +307,8 @@
       ],
       "tests/test_publish_push.py": [
         97.07,
-        215.78
+        215.78,
+        65.97
       ],
       "tests/test_workflows.py": [
         5.59,
