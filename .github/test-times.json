@@ -135,7 +135,8 @@
       ],
       "tests/test_publish_event.py": [
         5.14,
-        6.99
+        6.99,
+        13.75
       ],
       "tests/test_publish_heads.py": [
         6.3,
