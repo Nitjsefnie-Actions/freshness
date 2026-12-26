@@ -84,7 +84,9 @@ or script can name a file by before changing what it follows.
 
 The coverage report uses the `ubuntu-latest / Python 3.15` cell. This label
 also keys the run times in `.github/test-times.json`. Renaming it to
-`ubuntu-latest-py3.15` would leave the recorded timings under the old key.
+`ubuntu-latest-py3.15`, the spelling in test-ratchet's README, would leave the
+recorded timings under the old key; the `note` in `.github/ci-thresholds.json`
+records the same reason, so change both together.
 
 ## Security boundaries
 
