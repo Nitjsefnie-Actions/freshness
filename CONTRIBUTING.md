@@ -82,6 +82,10 @@ prove the control catches it, restore the correct code, and rerun the suite.
 The derivation of gate paths reads text, so enumerate the spellings a workflow
 or script can name a file by before changing what it follows.
 
+The coverage report uses the `ubuntu-latest / Python 3.15` cell. This label
+also keys the run times in `.github/test-times.json`. Renaming it to
+`ubuntu-latest-py3.15` would leave the recorded timings under the old key.
+
 ## Security boundaries
 
 Both actions execute only code under their immutable `github.action_path`.
