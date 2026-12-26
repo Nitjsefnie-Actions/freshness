@@ -10,7 +10,8 @@
       ],
       "tests/test_freshness_bots.py": [
         10.23,
-        13.79
+        13.79,
+        6.58
       ],
       "tests/test_freshness_reach.py": [
         3.43,
@@ -38,7 +39,8 @@
       ],
       "tests/test_publish_heads.py": [
         36.61,
-        17.14
+        17.14,
+        42.2
       ],
       "tests/test_publish_inputs.py": [
         31.25,
@@ -56,7 +58,8 @@
         1.99,
         0.24,
         13.22,
-        12.07
+        12.07,
+        10.2
       ]
     },
     "macos-latest / Python 3.15": {
@@ -73,7 +76,8 @@
       "tests/test_freshness_reach.py": [
         2.84,
         3.9,
-        5.65
+        5.65,
+        4.99
       ],
       "tests/test_freshness_required_checks.py": [
         1.12
@@ -87,7 +91,8 @@
         12.21,
         17.44,
         7.16,
-        22.43
+        22.43,
+        10.71
       ],
       "tests/test_publish_event.py": [
         26.88,
@@ -101,7 +106,8 @@
       ],
       "tests/test_publish_inputs.py": [
         24.71,
-        17.88
+        17.88,
+        28.32
       ],
       "tests/test_publish_push.py": [
         26.66,
@@ -113,14 +119,16 @@
         0.35,
         11.01,
         17.6,
-        13.51
+        13.51,
+        15.76
       ]
     },
     "ubuntu-latest / Python 3.14": {
       "tests/test_conftest.py": [
         14.91,
         10.0,
-        6.83
+        6.83,
+        6.93
       ],
       "tests/test_freshness_bots.py": [
         1.91
@@ -139,19 +147,22 @@
         6.91,
         4.96,
         3.67,
-        6.21
+        6.21,
+        3.9
       ],
       "tests/test_publish_event.py": [
         5.14,
         6.99,
         13.75,
-        4.36
+        4.36,
+        8.25
       ],
       "tests/test_publish_heads.py": [
         6.3,
         3.71,
         8.28,
-        4.49
+        4.49,
+        14.01
       ],
       "tests/test_publish_inputs.py": [
         5.36,
@@ -163,21 +174,24 @@
         6.09,
         8.23,
         3.68,
-        10.45
+        10.45,
+        12.11
       ],
       "tests/test_workflows.py": [
         2.52,
         1.34,
         0.22,
         6.18,
-        8.27
+        8.27,
+        6.0
       ]
     },
     "ubuntu-latest / Python 3.15": {
       "tests/test_conftest.py": [
         11.83,
         15.39,
-        6.89
+        6.89,
+        8.08
       ],
       "tests/test_freshness_bots.py": [
         1.51
@@ -225,23 +239,27 @@
         2.96,
         0.2,
         5.23,
-        3.4
+        3.4,
+        4.89
       ]
     },
     "windows-latest / Python 3.14": {
       "tests/test_conftest.py": [
         14.93,
         21.48,
-        10.7
+        10.7,
+        21.74
       ],
       "tests/test_freshness_bots.py": [
         17.91,
-        29.32
+        29.32,
+        35.72
       ],
       "tests/test_freshness_reach.py": [
         10.93,
         14.67,
-        6.46
+        6.46,
+        20.57
       ],
       "tests/test_freshness_required_checks.py": [
         1.69
@@ -250,7 +268,8 @@
         6.14,
         8.0,
         3.96,
-        4.55
+        4.55,
+        9.14
       ],
       "tests/test_gate_base_freshness.py": [
         32.06,
@@ -260,7 +279,8 @@
       "tests/test_publish_event.py": [
         99.08,
         125.97,
-        67.19
+        67.19,
+        128.87
       ],
       "tests/test_publish_heads.py": [
         75.02,
@@ -284,18 +304,21 @@
         5.07,
         0.37,
         32.16,
-        27.89
+        27.89,
+        36.45
       ]
     },
     "windows-latest / Python 3.15": {
       "tests/test_conftest.py": [
         13.82,
         19.3,
-        12.14
+        12.14,
+        20.96
       ],
       "tests/test_freshness_bots.py": [
         28.74,
-        18.92
+        18.92,
+        31.4
       ],
       "tests/test_freshness_reach.py": [
         10.04,
@@ -324,7 +347,8 @@
       ],
       "tests/test_publish_heads.py": [
         109.45,
-        80.07
+        80.07,
+        128.06
       ],
       "tests/test_publish_inputs.py": [
         103.61,
@@ -343,7 +367,8 @@
         0.39,
         29.98,
         52.02,
-        22.52
+        22.52,
+        33.39
       ]
     }
   }
