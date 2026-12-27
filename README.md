@@ -199,4 +199,4 @@ That run then writes the check under the same boundary.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the exact checks and commit
 attribution. Use the shipped issue and PR templates. Participation follows the
 [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately as
-described in [SECURITY.md](SECURITY.md). Code is [MIT licensed](LICENSE).
+described in [SECURITY.md](SECURITY.md). Licensed under [MITNC-1.1](LICENSE) (MIT + No Capture). It gives the MIT permissions to everyone except the AI labs its section 2 excludes, and is source-available, not OSI open source. Versions published under MIT stay under [MIT](LICENSES/MIT.txt).
