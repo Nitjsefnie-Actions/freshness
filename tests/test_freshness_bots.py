@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from test_gate_base_freshness import MOVED_GATE, ROOT, _commit, _config, _fixture, _git, _load
+from test_gate_base_freshness import (
+    MOVED_GATE, ROOT, TESTS_YML, _commit, _config, _fixture, _git, _load)
 
 BOT = '41898282+github-actions[bot]@users.noreply.github.com'
 ACTIVITY = 'repos/owner/repo/activity?ref=refs%2Fheads%2Fmain&activity_type=push&per_page=100'
@@ -100,6 +101,23 @@ def test_any_other_commit_still_stales_the_head(tmp, monkeypatch, email, files, 
     assert len(calls) == reads
     assert (f'bot-paths: cannot read the push activity: gh: Not Found (HTTP 404); {sha[:12]} '
             'counts as stale' in out) == (activity == 'unreadable'), out
+
+
+def test_a_rename_onto_a_listed_path_still_stales_the_head(tmp, monkeypatch):
+    repo, origin = _fixture(tmp)
+    _commit(repo, 'ci: a folder', {'ci/gate.cfg': 'one\ntwo\n', '.github/workflows/tests.yml':
+                                   TESTS_YML + '      - run: ls ci/\n'})
+    _git(repo, 'push', 'origin', 'main')
+    other = Path(tmp) / 'rename'
+    _git(tmp, 'clone', str(origin), str(other))
+    _config(other)
+    _git(other, 'mv', 'ci/gate.cfg', 'ci/data.cfg')
+    _git(other, 'commit', '-m', 'chore(data): refresh', f'--author=bot <{BOT}>')
+    _git(other, 'push', 'origin', 'main')
+    parent, sha = _git(other, 'rev-parse', 'HEAD~1', 'HEAD').split()
+    code, out, _ = _check(monkeypatch, repo, f'{BOT} ci/data.cfg', [
+        ([{'activity_type': 'push', 'before': parent, 'after': sha}], None)])
+    assert code == 1 and '    ci/gate.cfg\n' in out, out
 
 
 def test_a_malformed_entry_refuses(tmp, monkeypatch):

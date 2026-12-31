@@ -192,39 +192,6 @@ def test_green_when_main_advances_a_non_gate_file(tmp):
     assert 'carries every commit on main' in done.stdout
 
 
-def test_red_names_a_merge_commit(tmp):
-    _, origin = _fixture(tmp)
-    # The stale clone is taken BEFORE the merge lands on origin: its own
-    # fetch_base is what brings the merge into view, which is the situation
-    # the check exists to answer.
-    behind = Path(tmp) / 'behind'
-    _git(tmp, 'clone', str(origin), str(behind))
-    _config(behind)
-    side = Path(tmp) / 'side'
-    _git(tmp, 'clone', str(origin), str(side))
-    _config(side)
-    _commit(side, 'ci: the side parent', {
-        '.github/workflows/actionlint.yml':
-            'name: actionlint\non: push\njobs:\n  actionlint:\n'
-            '    runs-on: side\n    steps:\n'
-            '      - run: ./actionlint -color .github/workflows/*.yml\n'})
-    # adv diverges BEFORE the side push, so the pull must merge: origin's
-    # main then carries a real merge commit for the stale listing to name.
-    adv = Path(tmp) / 'adv'
-    _git(tmp, 'clone', str(origin), str(adv))
-    _config(adv)
-    _commit(adv, 'ci: the second parent', {
-        '.github/workflows/tests.yml': TESTS_YML + '# the second parent\n'})
-    _git(side, 'push', 'origin', 'main')
-    _git(adv, 'pull', '--no-rebase', 'origin', 'main')
-    _git(adv, 'push', 'origin', 'main')
-    done = _freshness('--root', str(behind))
-    assert done.returncode == 1, (done.stdout, done.stderr)
-    assert '(a merge commit, which git names no file for' in done.stdout
-    assert 'ci: the side parent' in done.stdout
-    assert 'ci: the second parent' in done.stdout
-
-
 def test_refuses_when_a_required_job_is_missing(tmp):
     repo = Path(tmp) / 'repo'
     _git(tmp, 'init', '-b', 'main', str(repo))
@@ -472,34 +439,6 @@ def test_gate_paths_refuses_a_tree_with_no_files(tmp):
         raise AssertionError('an empty tree must refuse')
 
 
-def test_check_reports_stale_commits_in_process(tmp):
-    repo, origin = _fixture(tmp)
-    _advance_main(tmp, origin, 'ci: a gate move the head lacks', {
-        '.github/workflows/actionlint.yml':
-            'name: actionlint\non: push\njobs:\n  actionlint:\n'
-            '    steps:\n'
-            '      - run: ./actionlint -color .github/workflows/*.yml\n'})
-    module = _load()
-    buffer = io.StringIO()
-    with contextlib.redirect_stdout(buffer):
-        code = module.check(repo, 'pull_request')
-    assert code == 1
-    out = buffer.getvalue()
-    assert 'main holds 1 commit this head does not:' in out
-    assert 'Rebase onto main and push again' in out
-    assert '.github/workflows/actionlint.yml' in out
-
-
-def test_main_returns_the_check_exit_code(tmp):
-    repo, _ = _fixture(tmp)
-    module = _load()
-    buffer = io.StringIO()
-    with contextlib.redirect_stdout(buffer):
-        code = module.main(['gate_base_freshness.py', '--root', str(repo)])
-    assert code == 0
-    assert 'carries every commit on main' in buffer.getvalue()
-
-
 # --- parser arms: every refusal refuses, every loop control line runs -------
 
 
@@ -584,6 +523,7 @@ def test_whole_action_use_takes_the_directory_whole(tmp):
 
 def test_check_reports_a_merge_commit_in_process(tmp):
     _, origin = _fixture(tmp)
+    # Cloned before the merge lands, so the check's own fetch brings it into view.
     behind = Path(tmp) / 'behind'
     _git(tmp, 'clone', str(origin), str(behind))
     _config(behind)
@@ -608,7 +548,9 @@ def test_check_reports_a_merge_commit_in_process(tmp):
     with contextlib.redirect_stdout(buffer):
         code = module.check(behind, 'pull_request')
     assert code == 1
-    assert ('(a merge commit, which git names no file for' in buffer.getvalue())
+    for line in ('(a merge commit, which git names no file for', 'ci: the side parent',
+                 'ci: the second parent'):
+        assert line in buffer.getvalue()
 
 
 def test_main_handlers(tmp):
@@ -628,3 +570,43 @@ def test_main_handlers(tmp):
         assert code == 1
     finally:
         os.environ['PATH'] = saved_path
+
+
+# --- the names main adds, and names outside ASCII ----------------------------
+
+
+def test_red_when_main_adds_a_file_under_a_directory_a_required_check_reads(tmp):
+    # The glob names the directory whole: the new workflow is linted on main and never on this head.
+    repo, origin = _fixture(tmp)
+    _advance_main(tmp, origin, 'ci: add a workflow the glob matches', {
+        '.github/workflows/new.yml': MOVED_GATE})
+    done = _freshness('--root', str(repo))
+    assert done.returncode == 1, (done.stdout, done.stderr)
+    assert '.github/workflows/new.yml' in done.stdout
+
+
+def test_a_script_only_main_holds_is_not_followed(tmp):
+    # The head drops ci/old.sh; what it names on main is nothing this head's checks read.
+    repo, origin = _fixture(tmp)
+    _commit(repo, 'ci: seed', {'ci/old.sh': 'cat README.md\n', 'ci/a.sh': 'echo\n',
+                               '.github/workflows/tests.yml': TESTS_YML + '      - run: ls ci/\n'})
+    _git(repo, 'push', 'origin', 'main')
+    _git(repo, 'rm', '-q', 'ci/old.sh')
+    _git(repo, 'commit', '-m', 'ci: drop the old script')
+    _advance_main(tmp, origin, 'docs: main edits the readme', {'README.md': '# moved\n'})
+    done = _freshness('--root', str(repo))
+    assert done.returncode == 0, (done.stdout, done.stderr)
+
+
+def test_red_when_main_advances_a_gate_file_with_a_non_ascii_name(tmp):
+    repo, origin = _fixture(tmp)
+    _commit(repo, 'ci: add a workflow', {'.github/workflows/prüfung.yml': MOVED_GATE})
+    _git(repo, 'push', 'origin', 'main')
+    _advance_main(tmp, origin, 'ci: move the gate the head already read', {
+        '.github/workflows/prüfung.yml': MOVED_GATE.replace('changed', 'again')})
+    module, buffer = _load(), io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        assert module.check(repo, 'pull_request') == 1
+    assert '    .github/workflows/prüfung.yml\n' in buffer.getvalue()
+    assert module.candidates('cat “a.cfg” ./é/b.cfg') == ['cat', 'a.cfg', './', '/b.cfg',
+                                                          '“a.cfg”', 'é/b.cfg']
