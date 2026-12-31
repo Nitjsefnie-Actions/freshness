@@ -13,13 +13,20 @@ else:
 # Stripped, so an expression's identifiers are never read as paths.
 EXPRESSION = re.compile(r"\$\{\{.*?\}\}", re.DOTALL)
 CANDIDATE = re.compile(r"[A-Za-z0-9._/-]+")
+# Read too: a curly quote may touch a name.
+WIDE = re.compile(r"[A-Za-z0-9._/\x80-\U0010ffff-]+")
 # A workspace path, or GitHub's `$/` self reference: this repository's own action or workflow.
 LOCAL = ("./", "$/")
 SCRIPTS = (".py", ".sh", ".bash")
 
 
 def candidates(text):
-    return CANDIDATE.findall(EXPRESSION.sub(" ", text))
+    text = EXPRESSION.sub(" ", text)
+    return CANDIDATE.findall(text) + wide_names(text)
+
+
+def wide_names(text):
+    return [name.removeprefix("./") for name in WIDE.findall(text) if not name.isascii()]
 
 
 def resolve(candidate, files):

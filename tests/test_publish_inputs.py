@@ -177,7 +177,7 @@ def _coverage(tmp, monkeypatch, capsys, extra, **inputs):
     world = World(tmp)
     workflow = P.WORKFLOW_TEXT + extra
     world.commit('main', 'tools', {P.WORKFLOW: workflow, 'tools/a/run.sh': '', 'docs/n.md': '',
-                                   '.gitleaks.toml': ''})
+                                   '.gitleaks.toml': '', 'docs/ü.md': ''})
     world.clone_checkout()
     gh = Gh({P.pulls(): [[]]})
     return run(world, monkeypatch, capsys, gh, **{'check_coverage': 'true', **inputs}), gh
@@ -201,13 +201,13 @@ def test_coverage_passes_when_gate_paths_cover_every_named_file(tmp, monkeypatch
 
 def test_coverage_fails_naming_every_uncovered_token(tmp, monkeypatch, capsys):
     result, gh = _coverage(tmp, monkeypatch, capsys,
-                           '      - run: gitleaks -c .gitleaks.toml tools/a\n',
+                           '      - run: gitleaks -c .gitleaks.toml tools/a ./docs/ü.md\n',
                            gate_paths='.github/workflows/**\nscripts/ci/**')
     assert result.code == 1 and gh.calls == []
     assert result.err == [
         f'gate-paths does not cover {token}, which a workflow names; add it to gate-paths or '
-        'coverage-exempt' for token in ('.gitleaks.toml', 'setup.cfg', 'tools/a')] + [
-        'gate freshness: 3 workflow reference(s) uncovered; publishing nothing']
+        'coverage-exempt' for token in ('.gitleaks.toml', 'docs/ü.md', 'setup.cfg', 'tools/a')] + [
+        'gate freshness: 4 workflow reference(s) uncovered; publishing nothing']
 
 
 def test_coverage_skips_exempt_tokens_and_comment_lines(tmp, monkeypatch, capsys):

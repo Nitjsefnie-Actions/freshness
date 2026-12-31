@@ -15,10 +15,13 @@ if __package__:
     # pylint: disable-next=relative-beyond-top-level
     from .gate_base_freshness import GateError, fetch_branch, git
     # pylint: disable-next=relative-beyond-top-level
+    from .freshness_reach import wide_names
+    # pylint: disable-next=relative-beyond-top-level
     from .freshness_retry import retry
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from gate_base_freshness import GateError, fetch_branch, git
+    from freshness_reach import wide_names
     from freshness_retry import retry
 
 __all__ = ("GateError", "GatePaths", "Verdict", "parse_gate_paths", "uncovered",
@@ -95,7 +98,7 @@ def uncovered(root, snapshot, tree, gate, exempt):
             text = git(root, "cat-file", "blob", f"{snapshot}:{path}", what=f"read {path}")
             for line in text.splitlines():
                 if line.strip() and not line.strip().startswith("#"):
-                    found.update(token for token in TOKEN.findall(line)
+                    found.update(token for token in TOKEN.findall(line) + wide_names(line)
                                  if token in tree or token in directories)
     return sorted(token for token in found
                   if token not in exempt and token not in gate.dirs and not gate.matches(token))
@@ -127,7 +130,7 @@ def _fetch_heads(root, remote, shas):
 
 def verdict(root, gate, default, snapshot, head, exempt=lambda sha, paths: False):
     stamp = f"{default} {snapshot}"
-    # -z and \x01 keep an odd path one path; --no-renames lists a rename's old path.
+    # -z and \x01 keep an odd path whole; --no-renames lists the old path.
     done = _run(root, "log", "-m", "-z", "--no-renames", "--name-only", "--format=%x01%H",
                 snapshot, f"^{head}")
     if done.returncode:

@@ -39,7 +39,9 @@ script names by its exact path, as a gate waiting on its runs does, has every
 job reached in turn. A step's token names a tracked
 file or every file under a tracked directory; a glob such as
 `.github/workflows/*.yml` breaks at the `*`, and the directory before it is
-taken whole, which is what the glob meant. Over-broad on purpose: a wider
+taken whole, which is what the glob meant. A name is looked up in main's tree
+too, as a merge brings in what main added under a directory a check reads; only
+the head's own files are followed further. Over-broad on purpose: a wider
 set is a rebase nobody strictly owed, a narrower one a green nobody earned.
 FRESHNESS_EXCLUDE_PATHS (the action's `exclude-paths`) drops exact tracked
 paths from the result, such as records a ratchet reads at the base revision;
@@ -82,11 +84,12 @@ misreading.
 
     scripts/ci/gate_base_freshness.py [--root DIR] [--print-paths]
 
---print-paths writes the derived set, one path per line, and is how the suite
-pins the derivation.
+--print-paths writes the set derived from the head's tree alone, one path per
+line, and is how the suite pins the derivation.
 """
 
 import functools
+import io
 import os
 import subprocess
 import sys
@@ -161,10 +164,11 @@ def git(root, *arguments, what):
 
 # --- the paths a required check reads --------------------------------------
 
-def tracked_files(root):
+def tracked_files(root, revision="HEAD"):
+    # -z: git otherwise quotes a non-ASCII name.
     return tuple(f for f in
-                 git(root, "ls-tree", "-r", "--name-only", "--full-tree", "HEAD",
-                     what="list the tracked tree").split("\n") if f)
+                 git(root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", revision,
+                     what=f"list the tree of {revision}").split("\0") if f)
 
 
 def workflow_names(files):
@@ -173,31 +177,33 @@ def workflow_names(files):
                   and (f.endswith(".yml") or f.endswith(".yaml")))
 
 
-def gate_paths(root):
-    """Every tracked file a required check reads, derived from the workflows.
+def gate_paths(root, base=None):
+    """Every file of HEAD, and of `base` when given, that a required check reads.
 
     Every workflow is parsed, not only the ones a required job turns out to be
     in: a workflow this cannot read is a workflow whose steps it cannot account
     for, and skipping it would be the same quiet narrowing the refusal exists
     to stop.
     """
-    files = tracked_files(root)
-    if not files:
+    tracked = frozenset(tracked_files(root))
+    if not tracked:
         raise GateError("HEAD tracks no files, so the tree to compare is not there")
     parsed = {}
-    for workflow in workflow_names(files):
+    for workflow in workflow_names(tracked):
         parsed[workflow] = workflow_jobs(
             git(root, "cat-file", "blob", f"HEAD:{workflow}",
                 what=f"read {workflow}"), workflow)
     if not REQUIRED_CHECKS:
         raise GateError("FRESHNESS_REQUIRED_CHECKS names no required check of main's ruleset")
     for path in EXCLUDED:
-        if path not in files:
+        if path not in tracked:
             raise GateError(f"exclude-paths entry {path!r} names no file this head tracks")
+    files = tuple(sorted(tracked.union(tracked_files(root, base) if base else ())))
     starts = required_jobs(parsed, REQUIRED_CHECKS, WORKFLOW_DIR)
     reached, named, derived = set(), set(), set()
+    # A script only `base` holds names nothing: this head's checks do not run it.
     read = functools.cache(lambda path: git(root, "cat-file", "blob", f"HEAD:{path}",
-                                            what=f"read {path}"))
+                                            what=f"read {path}") if path in tracked else "")
     while starts:
         jobs = reached_jobs(parsed, starts) - reached
         reached |= jobs
@@ -215,7 +221,7 @@ def gate_paths(root):
 
 
 def step_paths(parsed, jobs, files):
-    """The tracked files the steps of `jobs` name."""
+    """The `files` the steps of `jobs` name."""
     derived = set()
     for workflow, job_id in sorted(jobs):
         job = parsed[workflow][job_id]
@@ -286,23 +292,16 @@ def stale_commits(root, head, base, paths):
         raise GateError(
             f"the derived path set is {sized} bytes, past the {PATHSPECS_MAX_BYTES} "
             f"this run will put in an argument list")
-    listing = subprocess.run(
-        ("git", "-C", str(root), "log", f"{head}..{base}", "--name-only",
-         "--format=%x00%H%x09%s", "--", *paths),
-        capture_output=True, text=True)
-    if listing.returncode != 0:
-        raise GateError(
-            f"cannot list what {BASE_BRANCH} holds that this head lacks: "
-            f"`git log {head}..{base}` exited {listing.returncode}: "
-            f"{listing.stderr.strip() or 'no output'}")
+    # -z keeps an odd name whole; --no-renames lists a rename's old path.
+    listing = git(root, "log", f"{head}..{base}", "-z", "--no-renames", "--name-only",
+                  "--format=%x01%H%x09%s", "--", *paths,
+                  what=f"list what {BASE_BRANCH} holds that this head lacks")
     stale = []
-    for chunk in listing.stdout.split("\0"):
-        if not chunk.strip():
-            continue
-        header, _, body = chunk.partition("\n")
+    for chunk in ("\0" + listing).split("\0\x01")[1:]:
+        header, _, names = chunk.partition("\0")
         sha, _, subject = header.partition("\t")
-        stale.append((sha.strip(), subject.strip(),
-                      [line for line in body.split("\n") if line.strip()]))
+        stale.append((sha, subject.strip(),
+                      [name for name in names.removeprefix("\n").split("\0") if name]))
     return stale
 
 
@@ -313,7 +312,7 @@ def check(root, event, gh=run_gh):
     fetch_base(root)
     base = git(root, "rev-parse", "--verify", f"refs/remotes/origin/{BASE_BRANCH}^{{commit}}",
                what=f"resolve origin/{BASE_BRANCH}").strip()
-    paths = gate_paths(root)
+    paths = gate_paths(root, base)
     stale = stale_commits(root, head, base, paths)
     # The push exemption the module docstring names; every other event is compared.
     if stale and event == "push" and git(
@@ -342,9 +341,7 @@ def check(root, event, gh=run_gh):
         print(f"  {sha} {subject}")
         if not touched:
             # `git log --name-only` reports no file for a merge commit, and the
-            # commits it brought in are in the list as themselves. Saying so is
-            # the whole point: a header claiming each entry names a file, over
-            # an entry that names none, is a sentence the reader cannot check.
+            # commits it brought in are in the list as themselves.
             print("    (a merge commit, which git names no file for; the "
                   "commits it brought in are listed as themselves)")
             continue
@@ -361,10 +358,7 @@ def main(argv, gh=run_gh):
     # `git log <head>..<base> ... -- <paths>` — which git resolves against the
     # directory `git -C` chdirs into. A root at scripts/ matches none of the
     # full-tree paths in the derived set, empties the commit listing, and
-    # prints the green line over a stale head. commit_scopes.py keeps its own
-    # two-parent default because nothing it runs resolves against the working
-    # directory: its listing carries no pathspecs and its tree read is
-    # `ls-tree --full-tree`.
+    # prints the green line over a stale head.
     root = Path(__file__).resolve().parent.parent.parent
     print_paths = False
     rest = list(argv[1:])
@@ -378,6 +372,9 @@ def main(argv, gh=run_gh):
             print("usage: gate_base_freshness.py [--root DIR] [--print-paths]",
                   file=sys.stderr)
             return 2
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # A path or subject the console's encoding lacks is escaped, never a traceback.
+        sys.stdout.reconfigure(errors="backslashreplace")
     try:
         if print_paths:
             for path in gate_paths(root):
