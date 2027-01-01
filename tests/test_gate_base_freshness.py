@@ -6,7 +6,6 @@ the network, and never against this repository or any of its worktrees:
 their shared ``.git`` must never be made shallow or have its history move.
 """
 import contextlib
-import importlib.util
 import io
 import os
 import subprocess
@@ -14,6 +13,8 @@ import sys
 from pathlib import Path
 
 import yaml
+
+from _util import load_gate as _load
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,15 +24,6 @@ MOVED_GATE = ('name: actionlint\non: push\njobs:\n  actionlint:\n    runs-on: ch
 # The fixture's tests.yml: both required jobs it defines run the suite runner.
 TESTS_YML = ('name: tests\non: push\njobs:\n' + ''.join(
     f'  {job}:\n    steps:\n      - run: python run_tests.py\n' for job in ('test', 'report')))
-
-
-def _load():
-    path = ROOT / 'scripts/ci/gate_base_freshness.py'
-    spec = importlib.util.spec_from_file_location('gate_base_freshness', path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _git(root, *arguments):

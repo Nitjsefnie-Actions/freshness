@@ -13,6 +13,8 @@ from test_gate_base_freshness import (
     MOVED_GATE, ROOT, TESTS_YML, _commit, _config, _fixture, _git, _load)
 
 BOT = '41898282+github-actions[bot]@users.noreply.github.com'
+RECORDS = ['pyright-baseline.json'] + [f'.github/{name}.json' for name in (
+    'ci-thresholds', 'comment-share', 'size-baseline', 'test-times')]
 ACTIVITY = 'repos/owner/repo/activity?ref=refs%2Fheads%2Fmain&activity_type=push&per_page=100'
 
 
@@ -101,6 +103,23 @@ def test_any_other_commit_still_stales_the_head(tmp, monkeypatch, email, files, 
     assert len(calls) == reads
     assert (f'bot-paths: cannot read the push activity: gh: Not Found (HTTP 404); {sha[:12]} '
             'counts as stale' in out) == (activity == 'unreadable'), out
+
+
+# A ratchet's record commit needs no entry; one that also changes an unlisted file, gate path or
+# not, or that another author made or a pull request brought, stales.
+@pytest.mark.parametrize('email, more, activity, bot_paths, code', [
+    (BOT, [], 'push', '', 0), (BOT, ['data.json'], 'push', f'{BOT} data.json', 0),
+    (BOT, ['data.json'], 'push', '', 1), ('fixture@example.com', [], 'push', '', 1),
+    (BOT, [], 'pr_merge', '', 1)])
+def test_a_record_commit_needs_no_entry(tmp, monkeypatch, email, more, activity, bot_paths, code):
+    repo, origin = _fixture(tmp)
+    _commit(repo, 'ci: read the records', {'.github/workflows/tests.yml':
+                                           f'{TESTS_YML}      - run: cat {" ".join(RECORDS)}\n'})
+    _git(repo, 'push', 'origin', 'main')
+    parent, sha = _push_as(tmp, origin, email, dict.fromkeys(RECORDS + more, '{}\n'))
+    found = [{'activity_type': activity, 'before': parent, 'after': sha}]
+    got, out, _ = _check(monkeypatch, repo, bot_paths, [(found, None)])
+    assert got == code and (code == 0 or '    pyright-baseline.json\n' in out), out
 
 
 def test_a_rename_onto_a_listed_path_still_stales_the_head(tmp, monkeypatch):

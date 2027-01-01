@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from _util import load_gate
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -16,14 +18,8 @@ def test_no_required_check_is_a_refusal(monkeypatch):
 
 
 def test_the_calling_step_names_the_default_branch(monkeypatch):
-    import importlib.util
     monkeypatch.setenv('FRESHNESS_DEFAULT_BRANCH', 'master')
-    spec = importlib.util.spec_from_file_location(
-        'gate_base_freshness', ROOT / 'scripts/ci/gate_base_freshness.py')
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    assert module.BASE_BRANCH == 'master'
+    assert load_gate().BASE_BRANCH == 'master'
 
 
 def test_the_calling_step_reads_the_rules_through_the_retry_helper():

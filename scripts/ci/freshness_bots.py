@@ -1,7 +1,8 @@
 """bot-paths: a commit whose author email lists every gate path it touches is exempt when GitHub's
 repository activity holds a `push` moving the default branch from its one parent to it. A pull
 request lands as a pr_merge, so its commits never qualify, whatever author they name; README.md
-names what this cannot see."""
+names what this cannot see. The ratchets' RECORDS need no entry when a commit by BOT changes
+nothing else, gate path or not."""
 import json
 import re
 import sys
@@ -20,6 +21,10 @@ else:
 
 # shortcut: searches the newest 1000 pushes; raise it if a bot's commits age past them.
 PAGES = 10
+BOT = "41898282+github-actions[bot]@users.noreply.github.com"
+RECORDS = frozenset((".github/ci-thresholds.json", ".github/comment-share.json",
+                     ".github/size-baseline.json", ".github/test-times.json",
+                     "pyright-baseline.json"))
 NEXT = re.compile(r'<([^>]*)>;\s*rel="next"')
 
 
@@ -46,13 +51,16 @@ class Bots:
         self.pushed, self.cursor, self.pages = set(), "", 0
 
     def exempt(self, sha, touched):
-        if not self.bots:
-            return False
         parents, _, author = self.git("show", "-s", "--format=%P%x00%ae", sha,
                                       what=f"read commit {sha}").strip().partition("\0")
-        listed, parents = self.bots.get(author), parents.split()
-        return listed is not None and set(touched) <= listed \
-            and len(parents) == 1 and self.attested(parents[0], sha)
+        listed, parents = self.bots.get(author, frozenset()), parents.split()
+        mine = set(touched) <= listed or (author == BOT
+                                          and self.changed(sha) <= RECORDS | listed)
+        return mine and len(parents) == 1 and self.attested(parents[0], sha)
+
+    def changed(self, sha):
+        return set(self.git("diff-tree", "-r", "-z", "--no-renames", "--no-commit-id",
+                            "--name-only", sha, what=f"list the files of {sha}").split("\0")[:-1])
 
     def attested(self, parent, sha):
         while (parent, sha) not in self.pushed and self.cursor is not None \

@@ -13,7 +13,7 @@ inputs:
     default: Nitjsefnie-Actions/freshness/publish
   call-budget:
     description: Positive integer ceiling on the estimated API calls; over it the run publishes nothing.
-    default: "1200"
+    default: "1210"
   dry-run:
     description: When true, compute and print every verdict and write, re-run and summarise nothing.
     default: "false"
@@ -24,7 +24,7 @@ inputs:
     description: Newline-separated exact tokens the coverage check skips; text after `#` is a comment.
     default: ""
   bot-paths:
-    description: Newline-separated `<author email> <exact path>` entries; a default-branch commit that author pushed alone, touching only its listed paths, does not make a head stale.
+    description: Newline-separated `<author email> <exact path>` entries; a default-branch commit that author pushed alone, touching only its listed paths, does not make a head stale; the ratchets' record files need no entry.
     default: ""
 runs:
   using: composite

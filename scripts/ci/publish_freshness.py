@@ -264,7 +264,7 @@ def report(outcomes, listed, gate, default, summary_path):
 def publish(root, env, gh):
     gate = parse_gate_paths(env.get("FRESHNESS_GATE_PATHS", ""))
     bots = parse_bots(env.get("FRESHNESS_BOT_PATHS", ""))
-    budget = env.get("FRESHNESS_CALL_BUDGET", "1200")
+    budget = env.get("FRESHNESS_CALL_BUDGET", "1210")
     if not re.fullmatch(r"[1-9][0-9]*", budget):
         raise GateError(f"call-budget {budget!r} is not a positive integer")
     dry_run = flag(env, "FRESHNESS_DRY_RUN", "dry-run")
@@ -295,7 +295,7 @@ def publish(root, env, gh):
             heads.append(parse_head(pull))
         except ApiError as error:
             print(f"dropping open pull request {pull.get('number')!r}: {error}")
-    estimate = 1 + listed * CALLS_PER_HEAD + (PAGES if bots else 0)
+    estimate = 1 + listed * CALLS_PER_HEAD + PAGES
     if estimate > int(budget):
         raise GateError(f"refusing to run -- {estimate} estimated calls "
                         f"exceed the budget of {budget}; publishing nothing")

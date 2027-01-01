@@ -65,13 +65,21 @@ as another 4xx or a missing ref, is final at once.
 | --- | --- |
 | `github-token` | Optional token that reads the default branch's rules; defaults to the job's `github.token`. |
 | `exclude-paths` | Optional newline-separated exact tracked paths the derived set leaves out, such as records a ratchet rewrites on the default branch and reads at the base revision; what an excluded path reaches stays in the set, and a path the head does not track fails the run. Defaults to none. |
-| `bot-paths` | Optional newline-separated `<author email> <exact path>` entries, as below. Defaults to none. |
+| `bot-paths` | Optional newline-separated `<author email> <exact path>` entries, as below, added to the ratchets' record files. Defaults to none. |
 
 ### Exempting a bot's data commits
 
-`bot-paths`, an input of both actions, exempts a default-branch commit with
-one parent whose git author email has entries when every gate path it touches
-is listed for that email and GitHub's [repository
+Both actions exempt the commits in which a ratchet updates its records, with
+no setting: `41898282+github-actions[bot]@users.noreply.github.com` changes
+nothing but `.github/ci-thresholds.json`, `.github/comment-share.json`,
+`.github/size-baseline.json`, `.github/test-times.json` and
+`pyright-baseline.json`, and the commit arrived as `bot-paths` demands below. A
+commit that also changes another file, a gate path or not, still makes a head
+stale unless `bot-paths` lists that file for the bot.
+
+`bot-paths`, an input of both actions, adds to that list. It exempts a
+default-branch commit with one parent whose git author email has entries when
+every gate path it touches is listed for that email and GitHub's [repository
 activity](https://docs.github.com/rest/repos/repos#list-repository-activities)
 holds a `push` that moved the default branch from that parent to the commit.
 A git author is free text, so the email only selects the commit; the activity
@@ -170,11 +178,11 @@ jobs:
 | `github-token` | Token that reads pull requests, check runs and runs, writes check runs and re-runs runs; defaults to `github.token`. |
 | `gate-paths` | Required. One entry per line, each `<dir>/**` (every path under `<dir>/`) or an exact path. Any other `*`, `?` or `[` fails the step. An exact path must name a file on the default branch. |
 | `external-id` | The `external_id` of the check runs the stage owns; defaults to `Nitjsefnie-Actions/freshness/publish`. |
-| `call-budget` | Positive integer, default `1200`. The run fails, publishing nothing, when `1 + 9 × open heads`, plus 10 with `bot-paths`, exceeds it; the estimate counts no retry. |
+| `call-budget` | Positive integer, default `1210`. The run fails, publishing nothing, when `11 + 9 × open heads` exceeds it; the estimate counts no retry. |
 | `dry-run` | `true` computes and prints every verdict and writes, re-runs and summarises nothing; defaults to `false`. |
 | `check-coverage` | `true` fails the step on every workflow token that names a tracked file or directory that neither `gate-paths` nor `coverage-exempt` covers; defaults to `false`. |
 | `coverage-exempt` | Exact tokens the coverage check skips, one per line; text after `#` is a comment. |
-| `bot-paths` | `<author email> <exact path>` entries, one per line, judged as the root action judges them (above). |
+| `bot-paths` | `<author email> <exact path>` entries, one per line, added to the ratchets' record files and judged as the root action judges them (above). |
 
 ### The `pull_request_target` trust boundary
 

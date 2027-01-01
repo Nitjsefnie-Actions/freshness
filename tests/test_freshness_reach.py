@@ -6,7 +6,6 @@ display-name contexts, the scripts a step runs and the workflows a script names
 through the workflow reader in scripts/ci/freshness_workflows.py. Every fixture is a
 throwaway git repository under the test's own tmp, never this repository.
 """
-import importlib.util
 import os
 import subprocess
 import sys
@@ -15,6 +14,8 @@ from pathlib import Path
 
 import pytest
 import yaml
+
+from _util import load_gate as _load
 
 ROOT = Path(__file__).resolve().parents[1]
 JOB = '  {job}:\n    runs-on: ubuntu-latest\n{body}'
@@ -26,15 +27,6 @@ AGGREGATE = ('name: ci\non: push\njobs:\n'
                           '      - run: python unit_gate.py\n')
              + JOB.format(job='build', body='    steps:\n      - run: cat build.cfg\n')
              + JOB.format(job='docs', body='    steps:\n      - run: cat docs.cfg\n'))
-
-
-def _load():
-    path = ROOT / 'scripts/ci/gate_base_freshness.py'
-    spec = importlib.util.spec_from_file_location('gate_base_freshness', path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _derive(monkeypatch, tmp, files, *contexts):

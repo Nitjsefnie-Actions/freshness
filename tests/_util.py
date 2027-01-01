@@ -1,6 +1,7 @@
-"""Module loader for the focused gate suites."""
+"""Module loader for the gate suites."""
 import importlib.util
 import sys
+from pathlib import Path
 
 
 def load(path, name):
@@ -11,3 +12,10 @@ def load(path, name):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def load_gate():
+    # It reads its inputs on import.
+    sys.modules.pop('gate_base_freshness', None)
+    return load(Path(__file__).resolve().parents[1] / 'scripts/ci/gate_base_freshness.py',
+                'gate_base_freshness')
