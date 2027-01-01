@@ -46,9 +46,9 @@ set is a rebase nobody strictly owed, a narrower one a green nobody earned.
 FRESHNESS_EXCLUDE_PATHS (the action's `exclude-paths`) drops exact tracked
 paths from the result, such as records a ratchet reads at the base revision;
 what an excluded path reaches (a script's names, a workflow's jobs) stays.
-FRESHNESS_BOT_PATHS (the action's `bot-paths`) exempts the default branch's
-commits a named bot pushed on its own touching only its listed paths, as
-scripts/ci/freshness_bots.py says.
+FRESHNESS_BOT_PATHS (the action's `bot-paths`) exempts a named bot's
+lone push to the default branch touching only listed paths or ratchet
+records (scripts/ci/freshness_bots.py).
 
 WHAT IT CANNOT SEE. The derivation reads text, so a file a required check
 reads with no `run:` block or `with:` value naming it is outside it. Named
@@ -319,7 +319,7 @@ def check(root, event, gh=run_gh):
             root, "merge-base", head, base, what="find the merge base").strip() == head:
         print(f"This pushed head is already on {BASE_BRANCH}, which has moved past it.")
         return 0
-    if bots:
+    if stale:
         exempt = Bots(bots, os.environ.get("GITHUB_REPOSITORY", ""), BASE_BRANCH, gh,
                       functools.partial(git, root))
         for sha, subject, touched in list(stale):

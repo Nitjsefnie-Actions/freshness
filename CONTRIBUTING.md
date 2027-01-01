@@ -31,9 +31,8 @@ is tracked, so there is no shellcheck job.
 
 The `actionlint` job runs the freshness script inline, like
 `action.yml`'s step but not through `uses: ./`: `gate_base_freshness.py` reads a
-`uses: ./` step as reading every tracked file, so every commit to `main`,
-the ratchet records included, would fail every open pull request until it
-rebases.
+`uses: ./` step as reading every tracked file, so every commit to `main` but a
+ratchet's record commit would fail every open pull request until it rebases.
 
 Run these from the repository root with the virtual environment active:
 

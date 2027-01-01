@@ -9,7 +9,7 @@ inputs:
     description: Newline-separated exact tracked paths the derived set leaves out; an untracked one fails the run.
     default: ""
   bot-paths:
-    description: Newline-separated `<author email> <exact path>` entries; a default-branch commit that author pushed alone, touching only its listed paths, does not make a head stale.
+    description: Newline-separated `<author email> <exact path>` entries; a default-branch commit that author pushed alone, touching only its listed paths, does not make a head stale; the ratchets' record files need no entry.
     default: ""
 runs:
   using: composite

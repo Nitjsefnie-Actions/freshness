@@ -143,32 +143,23 @@ def _heads(tmp, count, malformed=0):
 
 def test_an_estimate_over_the_budget_publishes_nothing(tmp, monkeypatch, capsys):
     world, gh = _heads(tmp, 1, malformed=1)
-    result = run(world, monkeypatch, capsys, gh, call_budget='18')
+    result = run(world, monkeypatch, capsys, gh, call_budget='28')
     assert result.code == 1 and len(gh.calls) == 1 and result.summary is None
-    assert result.err == ['gate freshness: refusing to run -- 19 estimated calls exceed the '
-                          'budget of 18; publishing nothing']
+    assert result.err == ['gate freshness: refusing to run -- 29 estimated calls exceed the '
+                          'budget of 28; publishing nothing']
 
 
 def test_an_estimate_at_the_budget_runs(tmp, monkeypatch, capsys):
     world, gh = _heads(tmp, 1, malformed=1)
-    result = run(world, monkeypatch, capsys, gh, call_budget='19')
+    result = run(world, monkeypatch, capsys, gh, call_budget='29')
     assert result.code == 0 and len(gh.calls) == 3
-
-
-def test_bot_paths_add_the_activity_pages_to_the_estimate(tmp, monkeypatch, capsys):
-    world, gh = _heads(tmp, 1, malformed=1)
-    result = run(world, monkeypatch, capsys, gh, call_budget='28',
-                 bot_paths='bot@example.com setup.cfg')
-    assert result.code == 1 and len(gh.calls) == 1
-    assert result.err == ['gate freshness: refusing to run -- 29 estimated calls exceed the '
-                          'budget of 28; publishing nothing']
 
 
 def test_the_default_budget_holds_133_heads_and_refuses_134(tmp, monkeypatch, capsys):
     world, gh = _heads(tmp, 0, malformed=134)
     result = run(world, monkeypatch, capsys, gh)
-    assert result.err == ['gate freshness: refusing to run -- 1207 estimated calls exceed the '
-                          'budget of 1200; publishing nothing']
+    assert result.err == ['gate freshness: refusing to run -- 1217 estimated calls exceed the '
+                          'budget of 1210; publishing nothing']
     world, gh = _heads(tmp / 'under', 0, malformed=133)
     assert run(world, monkeypatch, capsys, gh).code == 0
 

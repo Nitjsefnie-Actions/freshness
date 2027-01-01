@@ -270,20 +270,22 @@ ACTIVITY = ('GET', f'repos/{P.REPO}/activity?ref=refs%2Fheads%2Fmain&activity_ty
 
 # A head lacking only a bot's lone push to a listed gate path is fresh; the same commit
 # merged through a pull request (a pr_merge activity), or an unreadable activity, stales it.
-@pytest.mark.parametrize('activity, conclusion', [('push', 'success'), ('pr_merge', 'failure'),
-                                                  ('missing', 'failure')])
+# A ratchet's record needs no bot-paths.
+@pytest.mark.parametrize('path, activity, conclusion', [
+    ('setup.cfg', 'push', 'success'), ('setup.cfg', 'pr_merge', 'failure'),
+    ('setup.cfg', 'missing', 'failure'), ('.github/size-baseline.json', 'push', 'success')])
 def test_a_lone_bot_push_to_its_paths_is_judged_as_the_root_action_judges_it(
-        tmp, monkeypatch, capsys, activity, conclusion):
+        tmp, monkeypatch, capsys, path, activity, conclusion):
     world = World(tmp)
     sha = world.commit('feat', 'feat', {'src.py': '1\n'})
     git(world.author, 'config', 'user.email', BOT)
-    pushed = world.commit('main', 'chore(data): refresh', {'setup.cfg': '[y]\n'})
+    pushed = world.commit('main', 'chore(data): refresh', {path: '[y]\n'})
     world.clone_checkout()
     entries = [{'activity_type': activity, 'before': world.base, 'after': pushed}]
     gh, payload = _event(sha, {ACTIVITY: MISSING if activity == 'missing' else
                                b'HTTP/2.0 200 OK\r\n\r\n' + json.dumps(entries).encode()})
     result = run(world, monkeypatch, capsys, gh, event='pull_request_target', payload=payload,
-                 bot_paths=f'{BOT} setup.cfg')
+                 bot_paths=f'{BOT} setup.cfg', gate_paths=path)
     assert gh.writes()[0][2]['conclusion'] == conclusion, result
     assert ACTIVITY[1] in [call.endpoint for call in gh.calls]
 
