@@ -23,7 +23,7 @@ substitute a mutable branch or tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/freshness@fb2998743226d872b48e2d4ddbe6dbe80d32304a # v1.4.1
+      - uses: Nitjsefnie-Actions/freshness@cfe1aee93344dee8723eba151599543c10152aa9 # v1.5.0
 ```
 
 Put the step in a job that is already a required check: a new job is a new
@@ -166,7 +166,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/freshness/publish@fb2998743226d872b48e2d4ddbe6dbe80d32304a # v1.4.1
+      - uses: Nitjsefnie-Actions/freshness/publish@cfe1aee93344dee8723eba151599543c10152aa9 # v1.5.0
         with:
           github-token: ${{ github.token }}
           gate-paths: |
